@@ -1197,6 +1197,16 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hm-tag { font-family: var(--f-label); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; padding: 4px 8px; border-radius: 20px; background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.55); }
 .tag-closed { color: #55ff88; background: rgba(85,255,136,0.12); }
 .tag-live { color: #fff; background: var(--nav-active-bg); }
+.hm-card[data-hm] { cursor: pointer; }
+.hm-det { display: none; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; }
+.hm-open .hm-det { display: block; }
+.hm-det > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.hm-det b { font-weight: 600; white-space: nowrap; }
+.hm-det .hm-det-info { opacity: 0.6; font-style: italic; }
+.hm-det .hm-det-info b { color: inherit; }
+.hm-det .hm-det-tot { border-top: 1px dashed rgba(255,255,255,0.18); margin-top: 4px; padding-top: 6px; font-weight: 600; }
+.hm-hint { margin-top: 8px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; opacity: .4; text-align: center; }
+.hm-open .hm-hint { display: none; }
 .hm-del { background: none; border: none; color: rgba(255,80,50,0.65); font-size: 20px; cursor: pointer; padding: 0 2px; line-height: 1; }
 .hm-vals { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 10px; align-items: end; container-type: inline-size; }
 @container (max-width: 300px) { .hm-vals .hm-lbl { white-space: normal; } .hm-vals .hm-num { font-size: 17px; } .hm-vals .hm-solde .hm-num { font-size: 19px; } }
@@ -2196,6 +2206,24 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
 .ep-manage { width: 100%; height: 44px; border-radius: 14px; cursor: pointer; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: #fff; font: inherit; font-size: 14px; margin-bottom: 14px; }
 .ep-main-nm { font-style: normal; }
 .tx-badge.acc { background: rgba(125,207,255,0.2); color: #9fdcff; }
+.tx-badge.clos { background: rgba(85,255,136,0.16); color: #7dffa8; }
+.tx-row.tx-clos { opacity: 0.55; }
+.tx-row.tx-clos .tx-amt { text-decoration: line-through; }
+.tx-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; }
+.tx-when { font-size: 11px; opacity: 0.6; white-space: nowrap; }
+.tx-row.tx-other .tx-amt { opacity: 0.7; }
+.tx-loupe { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--cat-border, rgba(255,255,255,.2)); background: var(--cat-bg, rgba(255,255,255,.08)); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tx-loupe.on { outline: 2px solid var(--accent, #7dcfff); }
+.tx-search { display: none; gap: 8px; margin: 0 0 10px; }
+.tx-search.open { display: flex; }
+.tx-search input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--cat-border, rgba(255,255,255,.2)); background: var(--cat-bg, rgba(255,255,255,.08)); color: inherit; font: inherit; font-size: 16px; }
+.tx-search button { width: 42px; border-radius: 14px; border: 1px solid var(--cat-border, rgba(255,255,255,.2)); background: var(--cat-bg, rgba(255,255,255,.08)); color: inherit; font-size: 20px; cursor: pointer; }
+.tx-found { font-size: 12px; opacity: 0.65; margin: 0 4px 8px; }
+.ac-tx { margin: -2px 0 10px 10px; }
+.ac-tx .tx-row { padding: 6px 8px; margin-bottom: 5px; }
+.ac-tx .tx-ico { flex-basis: 30px; height: 30px; font-size: 16px; }
+.ac-tx .tx-lib { font-size: 14px; }
+.ac-tx-h { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .6; margin: 0 0 5px 2px; }
 #cbWin.cb-alt-win #txTypeSeg { display: none !important; }
 #cbWin.cb-alt-win .cb-row:last-child .btn-add { flex: 1 1 100%; }
 
@@ -2458,6 +2486,10 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
                     <div class="cat-card"><input type="text" id="newVarName"><button onclick="addVarCat()"></button></div>
                 </div>
                 <div id="varsGrid"></div>
+                <div id="txHead" class="sum-head" style="display:none"><div class="sum-label" style="margin:0;">Dernières dépenses</div>
+                    <button class="tx-loupe" id="txLoupe" onclick="txSearchToggle()" aria-label="Rechercher une dépense" title="Rechercher">🔍</button></div>
+                <div id="txSearch" class="tx-search"><input type="search" id="txQ" placeholder="Montant, date, catégorie ou libellé" autocomplete="off" oninput="renderTx()" aria-label="Rechercher une dépense">
+                    <button onclick="txSearchToggle(false)" aria-label="Fermer la recherche">×</button></div>
                 <div id="txList"></div>
 
                 <!-- Règlements en plusieurs fois -->
@@ -3131,7 +3163,10 @@ if (!store.comptePrincipal.name) store.comptePrincipal.name = 'Compte principal'
 /* Dépenses payées avec la carte du compte principal (une dépense faite avec la carte d'un autre compte
    est débitée de ce compte-là, pas du compte principal) */
 // (une dépense d'un compte supprimé reste hors du compte principal : son solde a déjà été reversé à la suppression)
-function txMain() { return store.transactions.filter(t => !t.compte); }
+/* Dépense déjà comptée dans un mois clôturé (saisie avant la dernière fin de mois) : affichée « Clôturé », jamais recomptée */
+function txClos(t) { return !!(t && t.date && store.clotureAt && t.date < store.clotureAt); }
+function txCur() { return store.transactions.filter(t => !txClos(t)); }
+function txMain() { return txCur().filter(t => !t.compte); }
 /* Règlements en plusieurs fois : store.plusieurs = [{ id, l, mens (mensualité), amt (total = mens × n), n, achat 'AAAA-MM-JJ', fin 'AAAA-MM-JJ' }]
    1re échéance le mois de l'achat, puis une par mois. Carte à débit différé : chaque mensualité entre dans l'encours CB
    du mois (débitée le mois suivant) ; débit immédiat : débitée le jour de l'échéance. */
@@ -3166,7 +3201,7 @@ function budgetResteImm() {
     if (!cbImm()) return 0;
     return store.variables.reduce((s, c) => {
         if (!c.budget || epIsCat(c.name)) return s;
-        const dep = store.transactions.filter(t => t.cat === c.name && t.type !== 'differe').reduce((a, t) => a + t.amt, 0);
+        const dep = txMain().filter(t => t.cat === c.name && t.type !== 'differe').reduce((a, t) => a + t.amt, 0);
         return s + Math.max(0, c.budget - dep);
     }, 0);
 }
@@ -3194,7 +3229,7 @@ function epJournalMois() { return txMain().filter(t => t.type !== 'differe' && e
 function epSoldeCompte(c) {
     let s = c.solde || 0;
     (store.virementsEp || []).forEach(v => { if (v.compte === c.id) s += v.amt; });
-    store.transactions.forEach(t => { if (t.compte === c.id) s -= t.amt; });
+    txCur().forEach(t => { if (t.compte === c.id) s -= t.amt; });
     if (store.comptesEp[0] === c) s += epJournalMois();
     return s;
 }
@@ -3385,7 +3420,7 @@ function update() {
     if (elFix) elFix.textContent = totalFixes.toFixed(2) + '€';
 
     // Total de la page Dépenses : tout le journal (immédiat + différé), toutes catégories
-    const totalVars = store.variables.reduce((s,c) => s + c.items.reduce((ss,i) => ss + i.amt, 0), 0) + store.transactions.reduce((ss,t)=>ss+t.amt,0);
+    const totalVars = store.variables.reduce((s,c) => s + c.items.reduce((ss,i) => ss + i.amt, 0), 0) + txMain().reduce((ss,t)=>ss+t.amt,0);
     const elVar = document.getElementById('varsTotal');
     if (elVar) elVar.textContent = totalVars.toFixed(2) + '€';
 
@@ -3460,7 +3495,7 @@ function render() {
     const gridV = document.getElementById('varsGrid');
     gridV.innerHTML = '';
     store.variables.forEach((cat, idx) => {
-        const journalDeps  = store.transactions.filter(t => t.cat === cat.name);
+        const journalDeps  = txMain().filter(t => t.cat === cat.name);
         const totalJournal = journalDeps.reduce((s,t) => s + t.amt, 0);
         const totalItems   = cat.items.reduce((s,i) => s + i.amt, 0);
         const totalDepense = totalJournal + totalItems;
@@ -3653,26 +3688,65 @@ function addTx() {
     const lEl=document.getElementById('txLib'), aEl=document.getElementById('txAmt'), cEl=document.getElementById('txCat');
     const type=document.querySelector('input[name="txType"]:checked').value;
     if (!lEl.value||!aEl.value) return;
-    const tx = { lib: lEl.value, amt: parseFloat(aEl.value), type, cat: cEl.value };
+    const tx = { lib: lEl.value, amt: parseFloat(aEl.value), type, cat: cEl.value, date: new Date().toISOString() };
     if (typeof cbCompte !== 'undefined' && cbCompte) { tx.compte = cbCompte; tx.type = 'immediat'; }
     store.transactions.unshift(tx);
     lEl.value=''; aEl.value=''; cEl.value=''; render();
 }
-function renderTx() {
-    const list = document.getElementById('txList');
-    if (!store.transactions.length) { list.innerHTML = ''; return; }
-    list.innerHTML = `<div class="sum-head"><div class="sum-label" style="margin:0;">Dernières dépenses</div></div>` +
-      store.transactions.map((t,i) => {
-        const diff = t.type === 'differe';
-        const em = (typeof npIconsFor === 'function') ? npIconsFor('cb', t.cat, t.lib)[0] : '💳';
-        return `<div class="tx-row" data-edit="tx:${i}" role="button" tabindex="0" aria-label="Modifier ${escTx(t.lib)}">
+function txDate(t) { return t.date ? new Date(t.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : ''; }
+/* Une ligne du journal (i = position dans store.transactions, pour la modifier) */
+function txRowHtml(t, i) {
+    const diff = t.type === 'differe', clos = txClos(t);
+    const em = (typeof npIconsFor === 'function') ? npIconsFor('cb', t.cat, t.lib)[0] : '💳';
+    const d = txDate(t);
+    const ac = t.compte && store.comptesEp.find(c => c.id === t.compte);
+    const badge = clos ? '<span class="tx-badge clos">✓ Clôturé</span>'
+        : t.compte ? `<span class="tx-badge acc">💳 ${ac ? escTx(ac.name) : 'compte supprimé'}</span>`
+        : `<span class="tx-badge ${diff ? 'diff' : ''}">${diff ? 'Différé' : 'Immédiat'}</span>`;
+    return `<div class="tx-row${clos ? ' tx-clos' : ''}${t.compte ? ' tx-other' : ''}" data-edit="tx:${i}" role="button" tabindex="0" aria-label="Modifier ${escTx(t.lib)}">
             <span class="tx-ico">${em}</span>
             <span class="tx-main"><span class="tx-lib">${escTx(t.lib)}</span>
-                <span class="tx-sub">${t.cat ? escTx(t.cat) : 'Sans catégorie'} ${(() => { const ac = t.compte && store.comptesEp.find(c => c.id === t.compte); return t.compte ? `<span class="tx-badge acc">💳 ${ac ? escTx(ac.name) : 'compte supprimé'}</span>` : `<span class="tx-badge ${diff ? 'diff' : ''}">${diff ? 'Différé' : 'Immédiat'}</span>`; })()}</span></span>
-            <span class="tx-amt">−${(+t.amt).toFixed(2).replace('.', ',')}€</span>
+                <span class="tx-sub">${t.cat ? escTx(t.cat) : 'Sans catégorie'} ${badge}</span></span>
+            <span class="tx-right"><span class="tx-amt">−${(+t.amt).toFixed(2).replace('.', ',')}€</span>${d ? `<span class="tx-when">📅 ${d}</span>` : ''}</span>
             <span class="tx-go">›</span>
         </div>`;
-      }).join('');
+}
+/* Recherche : chaque mot tapé doit se retrouver dans le libellé, la catégorie, le compte, la date ou le montant */
+function txHay(t) {
+    const nrm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const ac = t.compte && store.comptesEp.find(c => c.id === t.compte);
+    const a = (+t.amt || 0);
+    let h = [t.lib, t.cat || 'sans categorie', ac ? ac.name : '', t.type === 'differe' ? 'differe' : 'immediat', txClos(t) ? 'cloture' : '',
+        a.toFixed(2), a.toFixed(2).replace('.', ','), String(a), String(a).replace('.', ',')].join(' ');
+    if (t.date) {
+        const dt = new Date(t.date);
+        h += ' ' + dt.toLocaleDateString('fr-FR') + ' ' + dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+           + ' ' + dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ' + dt.getDate() + '/' + (dt.getMonth() + 1);
+    }
+    return { h: nrm(h), nrm };
+}
+function txMatch(t, q) {
+    const { h, nrm } = txHay(t);
+    return nrm(q).split(/\s+/).filter(Boolean).every(w => h.includes(w.replace(/€$/, '')));
+}
+function txSearchToggle(on) {
+    const box = document.getElementById('txSearch'), q = document.getElementById('txQ');
+    const open = on === undefined ? !box.classList.contains('open') : on;
+    box.classList.toggle('open', open);
+    document.getElementById('txLoupe').classList.toggle('on', open);
+    if (open) setTimeout(() => q.focus(), 30); else q.value = '';
+    renderTx();
+}
+/* Journal : toutes les dépenses ; celles faites avec la carte d'un autre compte sont affichées (badge 💳)
+   mais ne comptent pas dans les calculs du compte principal */
+function renderTx() {
+    const list = document.getElementById('txList'), head = document.getElementById('txHead');
+    const qEl = document.getElementById('txQ'), q = qEl ? qEl.value.trim() : '';
+    if (head) head.style.display = store.transactions.length ? '' : 'none';
+    if (!store.transactions.length) { list.innerHTML = ''; const b = document.getElementById('txSearch'); if (b) b.classList.remove('open'); return; }
+    const rows = store.transactions.map((t, i) => ({ t, i })).filter(x => !q || txMatch(x.t, q));
+    list.innerHTML = (q ? `<div class="tx-found">${rows.length ? rows.length + ' dépense' + (rows.length > 1 ? 's' : '') + ' trouvée' + (rows.length > 1 ? 's' : '') : 'Aucune dépense trouvée'}</div>` : '') +
+      rows.map(x => txRowHtml(x.t, x.i)).join('');
 }
 function escTx(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function delTx(i) { store.transactions.splice(i,1); render(); }
@@ -3788,6 +3862,16 @@ document.getElementById('pmFin').addEventListener('change', () => {
     if (n >= 1) { pmSetN(n); pmPreview(); }
 });
 
+/* Mois de l'Historique dont le détail des charges est ouvert */
+const hmOpen = new Set();
+document.addEventListener('click', e => {
+    const c = e.target.closest('.hm-card[data-hm]');
+    if (!c || e.target.closest('button')) return;
+    const i = +c.dataset.hm;
+    if (hmOpen.has(i)) hmOpen.delete(i); else hmOpen.add(i);
+    c.classList.toggle('hm-open', hmOpen.has(i));
+});
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hm-card[data-hm]')) { e.preventDefault(); e.target.click(); } });
 function renderHistorique() {
     const el = document.getElementById('histGrid');
     if (!el) return;
@@ -3800,19 +3884,40 @@ function renderHistorique() {
     const liveBudgets = store.variables.reduce((s,c) => s + (c.budget || 0), 0);
     const liveRevenus = store.tributs.reduce((s,cat) => s + cat.items.reduce((ss,t) => ss + t.amt, 0), 0);
     // Charges du mois en cours = toutes les charges fixes + journal immédiat (épargne comprise), comme le prévisionnel
-    const liveCharges = liveFixes + txMain().filter(t => t.type !== 'differe').reduce((s,t) => s + t.amt, 0) + (store.encoursPrec || 0) + epVirMois() + budgetResteImm();
+    const prevNom = MOIS_NOMS[(curMonth + 11) % 12].toLowerCase();
+    const liveImm = txMain().filter(t => t.type !== 'differe');
+    const liveDet = [
+        ['Charges fixes', liveFixes],
+        ['Dépenses immédiates du journal' + (liveImm.length ? ' (' + liveImm.length + ')' : ''), liveImm.reduce((s,t) => s + t.amt, 0)],
+        ['Carte CB ' + (/^[aeiou]/.test(prevNom) ? "d'" : 'de ') + prevNom + ', débitée ce mois', store.encoursPrec || 0],
+        ['Virements épargne', epVirMois()],
+        ['Reste des budgets (débit immédiat)', budgetResteImm()],
+        ['Plusieurs fois (débit immédiat)', cbImm() ? pmCeMois().dues : 0]
+    ];
+    const liveCharges = liveDet.reduce((s, d) => s + d[1], 0);
     const liveSolde   = store.solde + liveRevenus - liveCharges;
 
     // Valeurs d'un mois : { revenus, charges, solde, kind }
     const monthData = idx => {
         const h = store.historiqueMois[idx];
-        if (h) return {
-            kind: 'closed',
-            revenus: h.totalRevenusRealises || 0,
-            charges: (h.totalFixes || 0) + (h.totalDepenses || 0) + (h.totalVirementsEp || 0),
-            solde:   h.nouveauSolde
-        };
-        if (idx === curMonth) return { kind: 'live', revenus: liveRevenus, charges: liveCharges, solde: liveSolde };
+        if (h) {
+            const rev = h.totalRevenusRealises || 0, base = (h.totalFixes || 0) + (h.totalDepenses || 0) + (h.totalVirementsEp || 0);
+            // Carte CB du mois précédent débitée ce mois : mémorisée à la clôture ; pour les anciennes clôtures,
+            // retrouvée avec le solde (ancien solde + revenus − nouveau solde = tout ce qui est sorti)
+            const enc = h.encoursDebite !== undefined ? h.encoursDebite
+                : (typeof h.ancienSolde === 'number' && typeof h.nouveauSolde === 'number' ? Math.max(0, Math.round((h.ancienSolde + rev - h.nouveauSolde - base) * 100) / 100) : 0);
+            const pNom = MOIS_NOMS[(idx + 11) % 12].toLowerCase();
+            const det = [
+                ['Charges fixes', h.totalFixes || 0],
+                ['Dépenses immédiates du journal', h.totalDepenses || 0],
+                ['Carte CB ' + (/^[aeiou]/.test(pNom) ? "d'" : 'de ') + pNom + ', débitée ce mois', enc],
+                ['Virements épargne', h.totalVirementsEp || 0]
+            ];
+            if (h.totalDiffere) det.push(['Achats CB du mois (débités le mois suivant, non comptés ici)', h.totalDiffere, true]);
+            return { kind: 'closed', revenus: rev, charges: base + enc, solde: h.nouveauSolde, det };
+        }
+        if (idx === curMonth) return { kind: 'live', revenus: liveRevenus, charges: liveCharges, solde: liveSolde,
+            det: liveDet.concat([['Achats CB du mois (débités le mois prochain, non comptés ici)', txMain().filter(t => t.type === 'differe').reduce((s,t) => s + t.amt, 0), true]]) };
         return { kind: idx < curMonth ? 'missing' : 'future' };
     };
     const months = MOIS_NOMS.map((label, idx) => ({ label, idx, ...monthData(idx) }));
@@ -3847,7 +3952,11 @@ function renderHistorique() {
         }
         const live = m.kind === 'live';
         const solNeg = m.solde < 0;
-        return `<div class="hm-card ${live ? 'hm-live' : 'hm-closed'}">
+        const eur2 = n => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+        const det = (m.det || []).filter(d => d[1]);
+        const detHtml = det.length ? `<div class="hm-det">${det.map(d => `<div class="${d[2] ? 'hm-det-info' : ''}"><span>${d[0]}</span><b>${eur2(d[1])}</b></div>`).join('')}
+                <div class="hm-det-tot"><span>Total des charges</span><b>${eur2(m.charges)}</b></div></div>` : '';
+        return `<div class="hm-card ${live ? 'hm-live' : 'hm-closed'}${hmOpen.has(m.idx) ? ' hm-open' : ''}" data-hm="${m.idx}" role="button" tabindex="0" aria-label="Détail des charges de ${m.label}">
             <div class="hm-top">
                 <span class="hm-month">${m.label}</span>
                 <span class="hm-tag ${live ? 'tag-live' : 'tag-closed'}">${live ? '● En cours' : '✓ Clôturé'}</span>
@@ -3859,7 +3968,8 @@ function renderHistorique() {
                 <div class="hm-val"><span class="hm-lbl">Charges</span><span class="hm-num c-cha">${eur(m.charges)}</span>
                     <div class="hm-bar"><div style="width:${m.charges / maxVal * 100}%;background:#ff8a65"></div></div></div>
                 <div class="hm-val hm-solde"><span class="hm-lbl">${live ? 'Solde prévu' : 'Solde fin de mois'}</span><span class="hm-num ${solNeg ? 'c-neg' : 'c-sol'}">${eur(m.solde)}</span></div>
-            </div>
+            </div>${detHtml}
+            ${detHtml ? '<div class="hm-hint">Touche pour voir le détail des charges</div>' : ''}
         </div>`;
     }).join('');
 }
@@ -3870,9 +3980,9 @@ let camMois = 'live', camFixes = false;
 const camEsc = x => String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function camRepart() {
     const isEp = n => epIsCat(n);
-    const dep = store.variables.filter(c => !isEp(c.name)).map(c => ({ name: c.name, amt: store.transactions.filter(t => t.cat === c.name).reduce((a, t) => a + t.amt, 0) + c.items.reduce((a, i) => a + (+i.amt || 0), 0) }));
+    const dep = store.variables.filter(c => !isEp(c.name)).map(c => ({ name: c.name, amt: txMain().filter(t => t.cat === c.name).reduce((a, t) => a + t.amt, 0) + c.items.reduce((a, i) => a + (+i.amt || 0), 0) }));
     const noms = store.variables.map(c => c.name);
-    const sans = store.transactions.filter(t => !noms.includes(t.cat) && !isEp(t.cat)).reduce((a, t) => a + t.amt, 0);
+    const sans = txMain().filter(t => !noms.includes(t.cat) && !isEp(t.cat)).reduce((a, t) => a + t.amt, 0);
     if (sans > 0) dep.push({ name: 'Sans catégorie', amt: sans });
     const pm = typeof pmCeMois === 'function' ? pmCeMois().dues : 0;
     if (pm > 0) dep.push({ name: 'Plusieurs fois', amt: pm });
@@ -3956,6 +4066,7 @@ function grandRituel() {
             date: now.toISOString(),
             ancienSolde: store.solde,
             nouveauSolde: libre,
+            encoursDebite: store.encoursPrec || 0,   // CB du mois précédent, débitée ce mois-ci
             epargne: nouvelEpargne,
             totalVirementsEp,
             comptesEp: store.comptesEp.map((c, i) => ({ name: c.name, solde: soldesEp[i] })),
@@ -3978,6 +4089,7 @@ function grandRituel() {
         // règlements terminés : retirés
         { const n2 = new Date(now.getFullYear(), now.getMonth() + 1, 1); store.plusieurs = store.plusieurs.filter(p => pmIdx(p, n2.getFullYear(), n2.getMonth()) < p.n); }
         store.transactions = [];
+        store.clotureAt = now.toISOString();      // la synchro reconnaît une clôture faite sur un autre appareil
         store.fixes.forEach(cat => cat.items.forEach(it => it.done = false));
         store.tributs.forEach(cat => cat.items.forEach(it => it.done = false));
         store.variables.forEach(cat=>{ cat.items.forEach(it=>it.done=false); });   // les budgets des catégories sont conservés d'un mois à l'autre
@@ -5374,7 +5486,7 @@ function sumEsc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<'
 function sumEur(n) { return (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + '€'; }
 function sumEmoji(type, name) { return npIconsFor(type, name, '')[0]; }
 function varSpent(cat) {
-    const j = store.transactions.filter(t => t.cat === cat.name).reduce((s, t) => s + t.amt, 0);
+    const j = txMain().filter(t => t.cat === cat.name).reduce((s, t) => s + t.amt, 0);
     return j + cat.items.reduce((s, i) => s + i.amt, 0);
 }
 function sumCard(type, cat) {
@@ -5413,7 +5525,7 @@ function renderSummaries() {
     sumFill('sumJournal', 'var', store.variables, 'Appuie sur + à côté de DÉPENSES pour créer une catégorie');
     // Dépenses saisies sans catégorie (ou dont la catégorie a été supprimée)
     const names = store.variables.map(c => c.name);
-    const orphan = store.transactions.filter(t => !t.cat || !names.includes(t.cat));
+    const orphan = txMain().filter(t => !t.cat || !names.includes(t.cat));
     const sj = document.getElementById('sumJournal');
     if (sj && orphan.length) {
         if (!store.variables.length) sj.innerHTML = '';
@@ -6391,7 +6503,7 @@ document.addEventListener('keydown', e => {
         <p class="pref-note" id="prefCbNote"></p>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 22-11 · 17h50</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 05-12 · 11h15</p>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
 </div>
@@ -6484,6 +6596,13 @@ applyPrefs();
    carte de paiement par compte (une carte apparaît à côté de la carte CB de l'accueil)
    ============================================= */
 function acEsc(s) { return typeof ncEsc === 'function' ? ncEsc(s) : String(s); }
+/* Achats faits avec la carte d'un compte : listés sous ce compte (et nulle part ailleurs) */
+function acTxHtml(c) {
+    const rows = store.transactions.map((t, i) => ({ t, i })).filter(x => x.t.compte === c.id);
+    if (!rows.length) return '';
+    const tot = rows.filter(x => !txClos(x.t)).reduce((a, x) => a + x.t.amt, 0);
+    return `<div class="ac-tx"><div class="ac-tx-h">💳 Achats carte ce mois · ${epEur(tot)}</div>${rows.map(x => txRowHtml(x.t, x.i)).join('')}</div>`;
+}
 function acRender() {
     const ov = document.getElementById('acOverlay');
     document.getElementById('acMainName').textContent = store.comptePrincipal.name;
@@ -6496,7 +6615,7 @@ function acRender() {
             <button class="ep-ico${c.carte ? ' ac-ico-on' : ''}" data-ac-card="${c.id}" aria-label="${c.carte ? 'Retirer' : 'Ajouter'} la carte de ${acEsc(c.name)}" title="Carte de paiement">💳</button>
             <button class="ep-ico" data-ac-ren="${c.id}" aria-label="Renommer ${acEsc(c.name)}">✏️</button>
             ${store.comptesEp.length > 1 ? `<button class="ep-ico" data-ac-del="${c.id}" aria-label="Supprimer ${acEsc(c.name)}">🗑</button>` : ''}
-        </div>`).join('') : '<div class="ep-empty">Aucun autre compte.</div>';
+        </div>${acTxHtml(c)}`).join('') : '<div class="ep-empty">Aucun autre compte.</div>';
 }
 function openAcWin() {
     const hue = ((typeof currentHue === 'number' ? currentHue : 250) + 40) % 360, h3 = (hue + 330) % 360;
@@ -7081,7 +7200,13 @@ async function sySync(first) {
         const dirty = syHash(JSON.stringify(store)) !== c.hash;
         const row = await syPull();
         const wLoc = syWeight(store), wSrv = row ? syWeight(row.data) : 0;
+        const cloSrv = row && row.data && row.data.clotureAt, cloLoc = store.clotureAt;
         if (c.forcePush) { delete c.forcePush; sySet(c); await syPush(true); }
+        else if (row && cloSrv && (!cloLoc || cloSrv > cloLoc)) {
+            // fin de mois faite sur un autre appareil : on la prend (copie de secours faite avant), jamais l'inverse
+            syApplyRemote(row); return;
+        }
+        else if (row && cloLoc && (!cloSrv || cloLoc > cloSrv)) await syPush(true);   // fin de mois faite ici : on l'envoie
         else if (row && row.updated_at !== c.remoteAt && new Date(row.updated_at) > new Date(c.remoteAt || 0)) {
             // le serveur a changé depuis la dernière synchro (autre appareil)
             if (wLoc > 2 && wSrv < wLoc * 0.5) {
