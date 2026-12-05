@@ -1207,6 +1207,26 @@ input[type="text"]:focus { border-color: var(--accent); }
 .hm-det .hm-det-tot { border-top: 1px dashed rgba(255,255,255,0.18); margin-top: 4px; padding-top: 6px; font-weight: 600; }
 .hm-hint { margin-top: 8px; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; opacity: .4; text-align: center; }
 .hm-open .hm-hint { display: none; }
+.cbh-title { margin: 18px 4px 10px; }
+.cbh-select { width: 100%; }
+.cbh-select + .cbh-top { margin-top: 10px; }
+.cbh-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cbh-top > span { display: flex; flex-direction: column; min-width: 0; }
+.cbh-sub { font-size: 11px; opacity: .6; letter-spacing: .04em; margin-top: 2px; }
+.cbh-tot { font-size: 20px; white-space: nowrap; color: #ffaa44; }
+.cbh-det { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.12); font-size: 13px; }
+.cbh-cat { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; margin-top: 8px; }
+.cbh-cat:first-child { margin-top: 0; }
+.cbh-it { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0 2px 12px; opacity: .8; }
+.cbh-it small, .cbh-cat small { opacity: .7; font-weight: 400; }
+.cbh-imm .cbh-tot { color: #7dcfff; }
+.cbh-none { opacity: .6; font-style: italic; }
+.once-chk { display: flex; align-items: center; gap: 8px; margin: 8px 2px 2px; font-size: 13px; cursor: pointer; }
+.once-chk input { width: 18px; height: 18px; flex: 0 0 18px; margin: 0; accent-color: var(--accent, #7dcfff); }
+.once-chk small { opacity: .6; }
+.cat-header .once-chk { font-family: var(--f-body); text-transform: none; letter-spacing: normal; font-variant: normal; font-size: 13px; font-weight: 400; margin: 4px 0 2px; }
+.cat-header .once-chk small { font-size: 11px; }
+.once-tag { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 8px; background: rgba(255,209,102,.18); color: #ffd166; white-space: nowrap; }
 .hm-del { background: none; border: none; color: rgba(255,80,50,0.65); font-size: 20px; cursor: pointer; padding: 0 2px; line-height: 1; }
 .hm-vals { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 10px; align-items: end; container-type: inline-size; }
 @container (max-width: 300px) { .hm-vals .hm-lbl { white-space: normal; } .hm-vals .hm-num { font-size: 17px; } .hm-vals .hm-solde .hm-num { font-size: 19px; } }
@@ -2528,6 +2548,7 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
                 </div>
                 <div id="camCard" class="cam-card"></div>
                 <div id="histGrid"></div>
+                <div id="histCb"></div>
             </div>
 
         </div>
@@ -3482,7 +3503,7 @@ function render() {
             ${cat.items.map((it,i) => `
                 <div class="item-row" data-edit="fix:${idx}:${i}">
                     <input type="checkbox" ${it.done?'checked':''} onchange="toggleItem('fix',${idx},${i})">
-                    <span class="item-label">${it.l}${it.fin ? `<small class="cr-tag">${crFinTxt(it.fin)}</small>` : ''}</span>
+                    <span class="item-label">${it.l}${it.fin ? `<small class="cr-tag">${crFinTxt(it.fin)}</small>` : ''}${it.once ? '<small class="once-tag">1️⃣ une fois</small>' : ''}</span>
                     <span class="item-amount">${it.amt}€</span>
                     <button onclick="delItem('fix',${idx},${i})">×</button>
                 </div>`).join('')}
@@ -3522,6 +3543,7 @@ function render() {
                         <button onclick="delVarCat(${idx})" title="Supprimer" style="background:none;border:none;color:rgba(255,80,50,0.65);font-size:18px;cursor:pointer;padding:0;line-height:1;flex-shrink:0;">×</button>
                     </div>
                 </div>
+                ${epIsCat(cat.name) ? '' : `<label class="once-chk"><input type="checkbox" ${cat.once ? 'checked' : ''} onchange="setCatOnce(${idx}, this.checked)"> 1️⃣ Une seule fois <small>(budget de ce mois-ci, remis à 0 à la fin du mois)</small></label>`}
                 ${cat.budget?`<div style="display:flex;justify-content:space-between;font-size:13px;">
                     <span style="color:#aaa;">Dépensé: <b style="color:#fff;">${totalDepense.toFixed(2)}€</b></span>
                     <span style="color:${restantColor};">Restant: <b>${restant.toFixed(2)}€</b></span>
@@ -3557,6 +3579,8 @@ function render() {
     update();
 }
 
+/* Catégorie « une seule fois » : elle reste les mois suivants, mais son budget repasse à 0 à la clôture */
+function setCatOnce(idx, on) { const c = store.variables[idx]; if (!c) return; if (on) c.once = true; else delete c.once; render(); }
 function setBudget(idx, val) { store.variables[idx].budget = parseFloat(val)||0; render(); }
 function delTxByCat(catName, txIdx) { store.transactions.splice(txIdx,1); render(); }
 
@@ -3618,8 +3642,10 @@ function addItem(type, idx) {
     const it = { l: lEl.value, amt: parseFloat(aEl.value), done: false };
     const dEl = type === 'fix' && document.getElementById(`fi-d-${idx}`);
     if (dEl && dEl.value) it.fin = dEl.value;          // date de dernière échéance (crédit) : facultative
+    const oEl = type === 'fix' && document.getElementById(`fi-o-${idx}`);
+    if (oEl && oEl.checked) it.once = true;            // une seule fois : retirée à la clôture, hors Budget 12 mois
     list.push(it);
-    lEl.value=''; aEl.value=''; if (dEl) dEl.value = ''; render();
+    lEl.value=''; aEl.value=''; if (dEl) dEl.value = ''; if (oEl) oEl.checked = false; render();
 }
 function toggleItem(type, idx, i) {
     const list = type==='fix' ? store.fixes[idx].items : store.variables[idx].items;
@@ -3646,7 +3672,7 @@ function renderTributs() {
             ${cat.items.map((t,i) => `
                 <div class="item-row" data-edit="trib:${cidx}:${i}">
                     <input type="checkbox" ${t.done?'checked':''} onchange="toggleTribut(${cidx},${i})">
-                    <span class="item-label" style="${t.done?'text-decoration:line-through;opacity:0.5;':''}">${t.lib}</span>
+                    <span class="item-label" style="${t.done?'text-decoration:line-through;opacity:0.5;':''}">${t.lib}${t.once ? '<small class="once-tag">1️⃣ une fois</small>' : ''}</span>
                     <span class="item-amount" style="color:#55ff88;">+${t.amt}€</span>
                     <button onclick="delTribut(${cidx},${i})">×</button>
                 </div>`).join('')}
@@ -3678,8 +3704,11 @@ function addTribut(cidx) {
     const lEl = document.getElementById(`trib-l-${cidx}`);
     const aEl = document.getElementById(`trib-a-${cidx}`);
     if (!lEl.value || !aEl.value) return;
-    store.tributs[cidx].items.unshift({ lib: lEl.value, amt: parseFloat(aEl.value), done: false });
-    lEl.value=''; aEl.value=''; render();
+    const oEl = document.getElementById(`trib-o-${cidx}`);
+    const it = { lib: lEl.value, amt: parseFloat(aEl.value), done: false };
+    if (oEl && oEl.checked) it.once = true;            // une seule fois : retirée à la clôture, hors Budget 12 mois
+    store.tributs[cidx].items.unshift(it);
+    lEl.value=''; aEl.value=''; if (oEl) oEl.checked = false; render();
 }
 function toggleTribut(cidx, i) { store.tributs[cidx].items[i].done = !store.tributs[cidx].items[i].done; render(); }
 function delTribut(cidx, i) { store.tributs[cidx].items.splice(i, 1); render(); }
@@ -3878,7 +3907,57 @@ document.addEventListener('click', e => {
     c.classList.toggle('hm-open', hmOpen.has(i));
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hm-card[data-hm]')) { e.preventDefault(); e.target.click(); } });
+/* Achats CB différés du mois en cours (compte principal) + mensualités « plusieurs fois » en mode différé */
+function cbDetailMois() {
+    const l = txMain().filter(t => t.type === 'differe').map(t => ({ lib: t.lib, amt: +t.amt || 0, cat: t.cat || '', date: t.date || '' }));
+    if (!cbImm()) {
+        const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+        store.plusieurs.forEach(p => { const v = pmMontant(p, pmIdx(p, y, m)); if (v) l.push({ lib: p.l + ' (mensualité)', amt: v, cat: 'Plusieurs fois', date: '' }); });
+    }
+    return l;
+}
+/* Achats CB immédiats du mois en cours (compte principal) */
+function cbImmDetailMois() { return txMain().filter(t => t.type !== 'differe').map(t => ({ lib: t.lib, amt: +t.amt || 0, cat: t.cat || '', date: t.date || '' })); }
+/* Historiques CB (différé = encours, immédiat) : un menu déroulant pour choisir le mois, le détail par catégorie en dessous */
+const cbHSel = { diff: '', imm: '' };   // aucun mois choisi : seul le menu est affiché
+function cbHistHtml(kind) {
+    const e2 = n => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    const cur = new Date().getMonth();
+    const nom = i => MOIS_NOMS[(i + 12) % 12];
+    const diff = kind === 'diff';
+    const live = diff ? cbDetailMois() : cbImmDetailMois();
+    const blocs = [{ k: 'live', titre: nom(cur), sub: diff ? 'en cours · débité en ' + nom(cur + 1).toLowerCase() : 'en cours · débité ce mois-ci', tot: live.reduce((a, x) => a + x.amt, 0), det: live }];
+    (store.historiqueMois || []).map((h, i) => h ? { h, i } : null).filter(Boolean).sort((a, b) => String(b.h.date).localeCompare(String(a.h.date)))
+        .forEach(({ h, i }) => blocs.push({ k: 'm' + i, titre: nom(i), sub: diff ? 'débité en ' + nom(i + 1).toLowerCase() : 'débité en ' + nom(i).toLowerCase(),
+            tot: diff ? (h.totalDiffere || 0) : (h.totalDepenses || 0), det: (diff ? h.diffDetail : h.immDetail) || null }));
+    const b = blocs.find(x => x.k === cbHSel[kind]);
+    let det = '';
+    if (!b) det = '';
+    else if (!b.det) det = `<div class="cbh-none">Détail non enregistré : ce mois a été clôturé avant cette fonction. Seul le total est connu.</div>`;
+    else if (!b.det.length) det = `<div class="cbh-none">Aucun achat CB ${diff ? 'différé' : 'immédiat'}.</div>`;
+    else {
+        const g = {};
+        b.det.forEach(x => { const c = x.cat || 'Sans catégorie'; (g[c] = g[c] || []).push(x); });
+        det = Object.keys(g).map(c => ({ c, l: g[c], t: g[c].reduce((a, x) => a + x.amt, 0) })).sort((p, q) => q.t - p.t).map(G =>
+            `<div class="cbh-cat"><span>${escTx(G.c)} <small>(${G.l.length})</small></span><b>${e2(G.t)}</b></div>` +
+            G.l.map(x => `<div class="cbh-it"><span>${escTx(x.lib)}${x.date ? ' <small>· ' + new Date(x.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + '</small>' : ''}</span><span>${e2(x.amt)}</span></div>`).join('')).join('');
+    }
+    return `<div class="sum-label cbh-title">${diff ? '💳 Historique des encours CB (différé)' : '⚡ Historique CB immédiat'}</div>
+        <div class="hm-card cbh-card${diff ? '' : ' cbh-imm'}">
+            <select class="cb-select cbh-select" aria-label="Choisir le mois" onchange="cbHSel['${kind}']=this.value;renderCbHist()">
+                <option value=""${b ? '' : ' selected'}>Choisis un mois…</option>
+                ${blocs.map(x => `<option value="${x.k}"${b && x.k === b.k ? ' selected' : ''}>${x.titre} — ${e2(x.tot)}${x.k === 'live' ? ' (en cours)' : ''}</option>`).join('')}
+            </select>
+            ${b ? `<div class="cbh-top"><small class="cbh-sub">${b.sub}</small><b class="cbh-tot">${e2(b.tot)}</b></div>
+            <div class="cbh-det">${det}</div>` : ''}</div>`;
+}
+function renderCbHist() {
+    const el = document.getElementById('histCb'); if (!el) return;
+    const showDiff = !cbImm() || (store.historiqueMois || []).some(h => h && h.totalDiffere);
+    el.innerHTML = (showDiff ? cbHistHtml('diff') : '') + cbHistHtml('imm');
+}
 function renderHistorique() {
+    try { renderCbHist(); } catch (e) { console.error(e); }
     const el = document.getElementById('histGrid');
     if (!el) return;
     camRender();
@@ -4073,6 +4152,8 @@ function grandRituel() {
             ancienSolde: store.solde,
             nouveauSolde: libre,
             encoursDebite: store.encoursPrec || 0,   // CB du mois précédent, débitée ce mois-ci
+            diffDetail: cbDetailMois(),              // détail des achats CB différés du mois (historique des encours)
+            immDetail: cbImmDetailMois(),            // détail des achats CB immédiats du mois
             epargne: nouvelEpargne,
             totalVirementsEp,
             comptesEp: store.comptesEp.map((c, i) => ({ name: c.name, solde: soldesEp[i] })),
@@ -4096,9 +4177,12 @@ function grandRituel() {
         { const n2 = new Date(now.getFullYear(), now.getMonth() + 1, 1); store.plusieurs = store.plusieurs.filter(p => pmIdx(p, n2.getFullYear(), n2.getMonth()) < p.n); }
         store.transactions = [];
         store.clotureAt = now.toISOString();      // la synchro reconnaît une clôture faite sur un autre appareil
+        // lignes « une seule fois » : retirées, la catégorie reste (à 0 si elle n'a rien d'autre)
+        store.fixes.forEach(cat => { cat.items = cat.items.filter(it => !it.once); });
+        store.tributs.forEach(cat => { cat.items = cat.items.filter(it => !it.once); });
         store.fixes.forEach(cat => cat.items.forEach(it => it.done = false));
         store.tributs.forEach(cat => cat.items.forEach(it => it.done = false));
-        store.variables.forEach(cat=>{ cat.items.forEach(it=>it.done=false); });   // les budgets des catégories sont conservés d'un mois à l'autre
+        store.variables.forEach(cat=>{ cat.items.forEach(it=>it.done=false); if (cat.once) { cat.budget = 0; cat.items = []; delete cat.once; } });   // « une seule fois » : la catégorie reste, à 0   // les budgets des catégories sont conservés d'un mois à l'autre
         render();
         document.getElementById('ritualLoader').style.display='none';
     }, 1000);
@@ -5602,6 +5686,7 @@ renderSummaries();
         <input type="text" id="ncName" placeholder="Nom de la catégorie" autocomplete="off" maxlength="40">
         <div class="nc-err" id="ncErr"></div>
         <div class="nc-sugg" id="ncSugg"></div>
+        <label class="once-chk" id="ncOnceRow"><input type="checkbox" id="ncOnce"> 1️⃣ Une seule fois <small>(ce mois-ci : la catégorie reste ensuite, à 0)</small></label>
         <div class="nc-actions">
             <button class="nc-cancel" onclick="closeNewCat()">Annuler</button>
             <button class="nc-ok" onclick="confirmNewCat()">+ Créer</button>
@@ -5651,6 +5736,8 @@ function openNewCat(type) {
     document.getElementById('ncSugg').innerHTML = conf.sugg.filter(s => !existing.includes(s.toLowerCase()))
         .map(s => `<button class="nc-chip" data-s="${ncEsc(s)}">${npIconsFor(type, s, '')[0]} ${ncEsc(s)}</button>`).join('');
     document.getElementById('ncEmoji').textContent = '';
+    document.getElementById('ncOnceRow').style.display = type === 'var' ? '' : 'none';
+    document.getElementById('ncOnce').checked = false;
     ncRefresh();
     document.getElementById('newCatOverlay').classList.add('open');
     setTimeout(() => inp.focus(), 60);
@@ -5668,6 +5755,9 @@ function confirmNewCat() {
     if (conf.list().some(c => c.name.toLowerCase() === name.toLowerCase())) { err.textContent = 'Cette catégorie existe déjà.'; return; }
     document.getElementById(conf.input).value = name;
     conf.add();
+    if (ncType === 'var' && document.getElementById('ncOnce').checked) {
+        const c = store.variables.find(v => v.name === name); if (c) { c.once = true; render(); }
+    }
     closeNewCat();
 }
 document.getElementById('ncName').addEventListener('input', () => { document.getElementById('ncErr').textContent = ''; ncRefresh(); });
@@ -5825,6 +5915,7 @@ function openEdit(kind, a, b) {
         document.querySelector(`input[name="edType"][value="${it.type === 'differe' ? 'differe' : 'immediat'}"]`).checked = true;
     }
     document.getElementById('edDateRow').style.display = isTx ? '' : 'none';
+
     document.getElementById('edDate').value = isTx && it.date ? edYmd(new Date(it.date)) : '';
     const showFin = kind === 'fix' && (crIsCat(edCatName(edRef)) || !!it.fin);
     document.getElementById('edFinRow').style.display = showFin ? '' : 'none';
@@ -6150,9 +6241,11 @@ function pvBase() {
     const sum = items => items.reduce((s, i) => s + (+i.amt || 0), 0);
     const epCat = store.variables.find(c => epIsCat(c.name));
     return {
-        rev: store.tributs.map(c => ({ k: 'rev|' + c.name, name: c.name, base: sum(c.items), hint: c.items.length + ' revenu' + (c.items.length > 1 ? 's' : '') })),
-        fix: store.fixes.map(c => ({ k: 'fix|' + c.name, name: c.name, base: sum(c.items), items: c.items, hint: c.items.length + ' charge' + (c.items.length > 1 ? 's' : '') })),
-        var: store.variables.filter(c => !epIsCat(c.name)).map(c => c.budget > 0
+        rev: store.tributs.map(c => ({ k: 'rev|' + c.name, name: c.name, base: sum(c.items.filter(i => !i.once)), hint: c.items.length + ' revenu' + (c.items.length > 1 ? 's' : '') })),
+        fix: store.fixes.map(c => ({ k: 'fix|' + c.name, name: c.name, base: sum(c.items.filter(i => !i.once)), items: c.items.filter(i => !i.once), hint: c.items.length + ' charge' + (c.items.length > 1 ? 's' : '') })),
+        var: store.variables.filter(c => !epIsCat(c.name)).map(c => c.once
+            ? { k: 'var|' + c.name, name: c.name, base: 0, hint: 'une seule fois (ce mois-ci)' }
+            : c.budget > 0
             ? { k: 'var|' + c.name, name: c.name, base: c.budget, hint: 'budget du mois' }
             : { k: 'var|' + c.name, name: c.name, base: varSpent(c), hint: 'dépensé ce mois' }),
         // épargne : virements du mois + saisies « Épargne » (ou le budget de la catégorie Épargne s'il est plus grand)
@@ -6519,7 +6612,7 @@ document.addEventListener('keydown', e => {
         <p class="pref-note" id="prefCbNote"></p>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 05-12 · 11h30</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 05-12 · 15h50</p>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
 </div>
