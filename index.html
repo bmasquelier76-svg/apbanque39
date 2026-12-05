@@ -3164,7 +3164,13 @@ if (!store.comptePrincipal.name) store.comptePrincipal.name = 'Compte principal'
    est débitée de ce compte-là, pas du compte principal) */
 // (une dépense d'un compte supprimé reste hors du compte principal : son solde a déjà été reversé à la suppression)
 /* Dépense déjà comptée dans un mois clôturé (saisie avant la dernière fin de mois) : affichée « Clôturé », jamais recomptée */
-function txClos(t) { return !!(t && t.date && store.clotureAt && t.date < store.clotureAt); }
+/* Date de la dernière fin de mois : store.clotureAt, ou à défaut la date de la clôture la plus récente de l'Historique */
+function clotureCut() {
+    let c = store.clotureAt || '';
+    (store.historiqueMois || []).forEach(h => { if (h && h.date && h.date > c) c = h.date; });
+    return c;
+}
+function txClos(t) { const c = clotureCut(); return !!(t && t.date && c && t.date < c); }
 function txCur() { return store.transactions.filter(t => !txClos(t)); }
 function txMain() { return txCur().filter(t => !t.compte); }
 /* Règlements en plusieurs fois : store.plusieurs = [{ id, l, mens (mensualité), amt (total = mens × n), n, achat 'AAAA-MM-JJ', fin 'AAAA-MM-JJ' }]
@@ -5773,6 +5779,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.g
                 <label><input type="radio" name="edType" value="differe"><span>Différé</span></label>
             </div>
         </div>
+        <label class="cr-fin" id="edDateRow">📅 Date de la dépense <small>(avant la fin de mois = déjà clôturée)</small><input type="date" id="edDate"></label>
         <label class="cr-fin" id="edFinRow">📅 Dernière échéance <small>(facultatif)</small><input type="date" id="edFin"></label>
         <div class="nc-err" id="edErr"></div>
         <div class="ed-actions">
@@ -5817,6 +5824,8 @@ function openEdit(kind, a, b) {
         sel.value = it.cat || '';
         document.querySelector(`input[name="edType"][value="${it.type === 'differe' ? 'differe' : 'immediat'}"]`).checked = true;
     }
+    document.getElementById('edDateRow').style.display = isTx ? '' : 'none';
+    document.getElementById('edDate').value = isTx && it.date ? edYmd(new Date(it.date)) : '';
     const showFin = kind === 'fix' && (crIsCat(edCatName(edRef)) || !!it.fin);
     document.getElementById('edFinRow').style.display = showFin ? '' : 'none';
     document.getElementById('edFin').value = showFin ? (it.fin || '') : '';
@@ -5838,6 +5847,7 @@ function openEdit(kind, a, b) {
         linear-gradient(160deg, hsl(${hue},65%,40%) 0%, hsl(${(hue+20)%360},60%,26%) 55%, hsl(${h3},55%,13%) 100%)`;
     document.getElementById('editOverlay').classList.add('open');
 }
+function edYmd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function closeEdit() { document.getElementById('editOverlay').classList.remove('open'); edRef = null; }
 function saveEdit() {
     if (!edRef) return;
@@ -5856,6 +5866,12 @@ function saveEdit() {
     if (edRef.kind === 'tx') {
         it.cat = document.getElementById('edCat').value;
         it.type = document.querySelector('input[name="edType"]:checked').value;
+        const dv = document.getElementById('edDate').value;
+        if (!dv) delete it.date;
+        else if (!it.date || edYmd(new Date(it.date)) !== dv) {
+            const [y, m, j] = dv.split('-').map(Number);
+            it.date = new Date(y, m - 1, j, 12, 0, 0).toISOString();   // midi : le jour choisi, quel que soit le fuseau
+        }
     }
     closeEdit();
     render();
@@ -6503,7 +6519,7 @@ document.addEventListener('keydown', e => {
         <p class="pref-note" id="prefCbNote"></p>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 05-12 · 11h15</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 05-12 · 11h30</p>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
 </div>
