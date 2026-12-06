@@ -2540,6 +2540,40 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
                     </div>
                 </div>
                 <div id="pmList"></div>
+
+                <!-- Dépenses récurrentes : ajoutées toutes seules au journal chaque mois -->
+                <div class="pane-header ph-btns" style="margin-top:14px;">
+                    <button class="title-btn" onclick="recOpenForm()" aria-label="Ajouter une dépense récurrente">
+                        <span class="tb-title">RÉCURRENTES — <span id="recTotal">0€</span></span><span class="tb-plus">+</span>
+                    </button>
+                </div>
+                <div class="cat-card pm-form" id="recForm" hidden>
+                    <div class="cat-header" id="recFormTitle">Nouvelle dépense récurrente</div>
+                    <input type="text" id="recLib" placeholder="Libellé (ex : Netflix, forfait mobile)" maxlength="40">
+                    <div class="pm-row">
+                        <label class="pm-f"><span>Montant par mois</span><input type="number" id="recAmt" placeholder="Montant €" inputmode="decimal"></label>
+                    </div>
+                    <div class="pm-row">
+                        <label class="pm-f"><span>Première fois le</span><input type="date" id="recDebut"></label>
+                        <label class="pm-f"><span>Dernière fois <small style="text-transform:none;letter-spacing:0">(facultatif)</small></span><input type="date" id="recFin"></label>
+                    </div>
+                    <div class="pm-row">
+                        <label class="pm-f"><span>Catégorie</span><select id="recCat" class="cb-select"></select></label>
+                    </div>
+                    <div class="pm-row" id="recTypeRow">
+                        <div class="seg" role="radiogroup" aria-label="Type de dépense">
+                            <label><input type="radio" name="recType" value="immediat" checked><span>Immédiat</span></label>
+                            <label><input type="radio" name="recType" value="differe"><span>Différé</span></label>
+                        </div>
+                    </div>
+                    <label class="once-chk" id="recNowRow"><input type="checkbox" id="recNow"> <span id="recNowLbl">L'ajouter aussi au journal ce mois-ci</span></label>
+                    <div class="nc-err" id="recErr"></div>
+                    <div class="pm-row">
+                        <button class="pm-cancel" onclick="recCloseForm()">Annuler</button>
+                        <button class="btn-add" onclick="recSave()"><span class="btn-add-plus">+</span><span id="recSaveLbl">Ajouter</span></button>
+                    </div>
+                </div>
+                <div id="recList"></div>
             </div>
 
             <div class="view-pane">
@@ -3228,9 +3262,47 @@ function budgetResteImm() {
     if (!cbImm()) return 0;
     return store.variables.reduce((s, c) => {
         if (!c.budget || epIsCat(c.name)) return s;
-        const dep = txMain().filter(t => t.cat === c.name && t.type !== 'differe').reduce((a, t) => a + t.amt, 0);
+        const dep = txMain().filter(t => t.cat === c.name && t.type !== 'differe').reduce((a, t) => a + t.amt, 0) + recPendSum('immediat', c.name);
         return s + Math.max(0, c.budget - dep);
     }, 0);
+}
+/* DÉPENSES RÉCURRENTES (abonnements, téléphone…) : store.recurrents = [{ id, l, amt, cat, type, jour, last 'AAAA-MM' }]
+   Ajoutées toutes seules au journal le jour venu, une fois par mois (last = dernier mois ajouté).
+   Tant qu'une récurrente du mois n'est pas encore ajoutée, elle est réservée dans le Solde Prévisionnel (immédiat)
+   ou dans le CB débité le mois prochain (différé). Les charges fixes et revenus peuvent avoir un jour (it.jour) :
+   ils sont cochés tout seuls ce jour-là (it.autoMois = mois déjà coché, pour ne pas recocher une ligne décochée à la main). */
+if (!Array.isArray(store.recurrents)) store.recurrents = [];
+function recKey(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function recType(r) { return cbImm() ? 'immediat' : (r.type === 'differe' ? 'differe' : 'immediat'); }
+function recJour(r, d) { d = d || new Date(); return Math.min(Math.max(1, +r.jour || 1), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()); }
+/* Période facultative : r.debut / r.fin = 'AAAA-MM-JJ' (première et dernière fois) ; hors période, rien n'est ajouté ni compté */
+function recActive(r, k) { k = k || recKey(); return (!r.debut || r.debut.slice(0, 7) <= k) && (!r.fin || r.fin.slice(0, 7) >= k); }
+function recPending() { const k = recKey(); return store.recurrents.filter(r => r.last !== k && recActive(r, k)); }
+/* Budget 12 mois : écart d'un mois par rapport au mois en cours (récurrente qui commence ou s'arrête entre les deux) */
+function recAdj(bucket, key) {
+    const noms = store.variables.map(c => c.name), k0 = recKey();
+    return store.recurrents.filter(r => bucket === null ? !noms.includes(r.cat || '') && !epIsCat(r.cat) : (r.cat || '') === bucket)
+        .reduce((a, r) => a + (+r.amt || 0) * ((recActive(r, key) ? 1 : 0) - (recActive(r, k0) ? 1 : 0)), 0);
+}
+function recPendSum(type, cat) { return recPending().filter(r => recType(r) === type && (cat === undefined || (r.cat || '') === cat)).reduce((s, r) => s + (+r.amt || 0), 0); }
+/* Ajoute au journal les récurrentes dont le jour est arrivé (all = toutes celles du mois, à la clôture) */
+function recRun(all) {
+    const now = new Date(), k = recKey(now), d = now.getDate(), cut = clotureCut();
+    let ch = false;
+    store.recurrents.forEach(r => {
+        if (r.last === k || !recActive(r, k)) return;
+        const j = recJour(r, now);
+        if (!all && j > d) return;
+        let dt = new Date(now.getFullYear(), now.getMonth(), j, 12, 0, 0);
+        if (cut && dt.toISOString() <= cut) dt = new Date(Math.max(now.getTime(), Date.parse(cut) + 1000));   // jamais dans un mois déjà clôturé
+        store.transactions.unshift({ lib: r.l, amt: +r.amt || 0, type: recType(r), cat: r.cat || '', date: dt.toISOString(), rec: r.id });
+        r.last = k; ch = true;
+    });
+    if (!all) [store.fixes, store.tributs].forEach(L => L.forEach(c => c.items.forEach(it => {
+        if (!it.jour || it.autoMois === k || recJour(it, now) > d) return;
+        it.autoMois = k; if (!it.done) { it.done = true; } ch = true;
+    })));
+    return ch;
 }
 store.variables.forEach(c => { if (c.budget === undefined) c.budget = 0; });
 
@@ -3437,7 +3509,8 @@ function update() {
     const virEp  = epVirMois();   // virements vers les comptes épargne
     const libre  = store.solde + tribPercu - pf - jImm - epMois - virEp - encPrec - pmImm.payees;
     // Les budgets des catégories ne sont pas réservés : les catégories sont payées en CB différé (mois suivant)
-    const oracle = store.solde + tTrib     - tf - jImm - epMois - virEp - encPrec - budgetResteImm() - pmImm.dues;
+    // récurrentes du mois pas encore ajoutées au journal (débit immédiat) : réservées
+    const oracle = store.solde + tTrib     - tf - jImm - epMois - virEp - encPrec - budgetResteImm() - pmImm.dues - recPendSum('immediat');
 
     const elTrib = document.getElementById('tributsTotal');
     if (elTrib) elTrib.textContent = '+' + tTrib.toFixed(2) + '€';
@@ -3503,7 +3576,7 @@ function render() {
             ${cat.items.map((it,i) => `
                 <div class="item-row" data-edit="fix:${idx}:${i}">
                     <input type="checkbox" ${it.done?'checked':''} onchange="toggleItem('fix',${idx},${i})">
-                    <span class="item-label">${it.l}${it.fin ? `<small class="cr-tag">${crFinTxt(it.fin)}</small>` : ''}${it.once ? '<small class="once-tag">1️⃣ une fois</small>' : ''}</span>
+                    <span class="item-label">${it.l}${it.jour ? `<small class="jour-tag">📅 le ${it.jour}</small>` : ''}${it.fin ? `<small class="cr-tag">${crFinTxt(it.fin)}</small>` : ''}${it.once ? '<small class="once-tag">1️⃣ une fois</small>' : ''}</span>
                     <span class="item-amount">${it.amt}€</span>
                     <button onclick="delItem('fix',${idx},${i})">×</button>
                 </div>`).join('')}
@@ -3514,7 +3587,8 @@ function render() {
                     <video src="plus.mp4" autoplay loop muted playsinline class="btn-plus-video"></video>
                     <span>+</span>
                 </button>
-            </div>${crIsCat(cat.name) ? `
+            </div>
+            <label class="cr-fin jour-add">📅 Prélevé le <select id="fi-j-${idx}" class="cb-select ed-jour"><option value="">jour ?</option>${JOURS_OPTS}</select> <small>(facultatif : cochée toute seule ce jour-là, chaque mois)</small></label>${crIsCat(cat.name) ? `
             <label class="cr-fin">📅 Dernière échéance <small>(facultatif)</small><input type="date" id="fi-d-${idx}"></label>` : ''}`;
         gridF.appendChild(div);
     });
@@ -3625,6 +3699,7 @@ function delVarCat(idx) {
     render();
 }
 
+const JOURS_OPTS = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
 /* Crédits : catégorie de charges fixes dont le nom évoque un crédit / prêt */
 function crIsCat(name) { return /credit|pret|emprunt|leasing|\bloa\b|\blld\b|financement/.test((name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')); }
 function crFinTxt(fin) {
@@ -3642,10 +3717,12 @@ function addItem(type, idx) {
     const it = { l: lEl.value, amt: parseFloat(aEl.value), done: false };
     const dEl = type === 'fix' && document.getElementById(`fi-d-${idx}`);
     if (dEl && dEl.value) it.fin = dEl.value;          // date de dernière échéance (crédit) : facultative
+    const jEl = type === 'fix' && document.getElementById(`fi-j-${idx}`);
+    if (jEl && +jEl.value) it.jour = +jEl.value;       // jour de prélèvement : cochée toute seule ce jour-là
     const oEl = type === 'fix' && document.getElementById(`fi-o-${idx}`);
     if (oEl && oEl.checked) it.once = true;            // une seule fois : retirée à la clôture, hors Budget 12 mois
     list.push(it);
-    lEl.value=''; aEl.value=''; if (dEl) dEl.value = ''; if (oEl) oEl.checked = false; render();
+    lEl.value=''; aEl.value=''; if (dEl) dEl.value = ''; if (oEl) oEl.checked = false; if (it.jour) recRun(false); render();
 }
 function toggleItem(type, idx, i) {
     const list = type==='fix' ? store.fixes[idx].items : store.variables[idx].items;
@@ -3672,7 +3749,7 @@ function renderTributs() {
             ${cat.items.map((t,i) => `
                 <div class="item-row" data-edit="trib:${cidx}:${i}">
                     <input type="checkbox" ${t.done?'checked':''} onchange="toggleTribut(${cidx},${i})">
-                    <span class="item-label" style="${t.done?'text-decoration:line-through;opacity:0.5;':''}">${t.lib}${t.once ? '<small class="once-tag">1️⃣ une fois</small>' : ''}</span>
+                    <span class="item-label" style="${t.done?'text-decoration:line-through;opacity:0.5;':''}">${t.lib}${t.jour ? `<small class="jour-tag">📅 le ${t.jour}</small>` : ''}${t.once ? '<small class="once-tag">1️⃣ une fois</small>' : ''}</span>
                     <span class="item-amount" style="color:#55ff88;">+${t.amt}€</span>
                     <button onclick="delTribut(${cidx},${i})">×</button>
                 </div>`).join('')}
@@ -3684,6 +3761,7 @@ function renderTributs() {
                     <span>+</span>
                 </button>
             </div>
+            <label class="cr-fin jour-add">📅 Versé le <select id="trib-j-${cidx}" class="cb-select ed-jour"><option value="">jour ?</option>${JOURS_OPTS}</select> <small>(facultatif : coché tout seul ce jour-là, chaque mois)</small></label>
         </div>`;
     }).join('');
 }
@@ -3707,7 +3785,10 @@ function addTribut(cidx) {
     const oEl = document.getElementById(`trib-o-${cidx}`);
     const it = { lib: lEl.value, amt: parseFloat(aEl.value), done: false };
     if (oEl && oEl.checked) it.once = true;            // une seule fois : retirée à la clôture, hors Budget 12 mois
+    const jEl = document.getElementById(`trib-j-${cidx}`);
+    if (jEl && +jEl.value) it.jour = +jEl.value;       // jour de versement : coché tout seul ce jour-là
     store.tributs[cidx].items.unshift(it);
+    if (it.jour) recRun(false);
     lEl.value=''; aEl.value=''; if (oEl) oEl.checked = false; render();
 }
 function toggleTribut(cidx, i) { store.tributs[cidx].items[i].done = !store.tributs[cidx].items[i].done; render(); }
@@ -3738,10 +3819,11 @@ function txRowHtml(t, i) {
     const badge = clos ? '<span class="tx-badge clos">✓ Clôturé</span>'
         : t.compte ? `<span class="tx-badge acc">💳 ${ac ? escTx(ac.name) : 'compte supprimé'}</span>`
         : `<span class="tx-badge ${diff ? 'diff' : ''}">${diff ? 'Différé' : 'Immédiat'}</span>`;
+    const recB = t.rec && !clos ? '<span class="tx-badge rec" title="Dépense récurrente">🔁</span>' : '';
     return `<div class="tx-row${clos ? ' tx-clos' : ''}${t.compte ? ' tx-other' : ''}" data-edit="tx:${i}" role="button" tabindex="0" aria-label="Modifier ${escTx(t.lib)}">
             <span class="tx-ico">${em}</span>
             <span class="tx-main"><span class="tx-lib">${escTx(t.lib)}</span>
-                <span class="tx-sub">${t.cat ? escTx(t.cat) : 'Sans catégorie'} ${badge}</span></span>
+                <span class="tx-sub">${t.cat ? escTx(t.cat) : 'Sans catégorie'} ${badge}${recB}</span></span>
             <span class="tx-right"><span class="tx-amt">−${(+t.amt).toFixed(2).replace('.', ',')}€</span>${d ? `<span class="tx-when">📅 ${d}</span>` : ''}</span>
             <span class="tx-go">›</span>
         </div>`;
@@ -3977,7 +4059,8 @@ function renderHistorique() {
         ['Carte CB ' + (/^[aeiou]/.test(prevNom) ? "d'" : 'de ') + prevNom + ', débitée ce mois', store.encoursPrec || 0],
         ['Virements épargne', epVirMois()],
         ['Reste des budgets (débit immédiat)', budgetResteImm()],
-        ['Plusieurs fois (débit immédiat)', cbImm() ? pmCeMois().dues : 0]
+        ['Plusieurs fois (débit immédiat)', cbImm() ? pmCeMois().dues : 0],
+        ['Récurrentes à venir ce mois (immédiat)', recPendSum('immediat')]
     ];
     const liveCharges = liveDet.reduce((s, d) => s + d[1], 0);
     const liveSolde   = store.solde + liveRevenus - liveCharges;
@@ -4126,6 +4209,8 @@ function grandRituel() {
     if (!confirm("Lancer la clôture de fin de mois ?")) return;
     document.getElementById('ritualLoader').style.display='flex';
     setTimeout(() => {
+        // récurrentes du mois pas encore ajoutées : ajoutées maintenant, elles font partie du mois clôturé
+        if (recRun(true)) update();
         // les échéances « plusieurs fois » du mois pas encore passées sont débitées à la clôture
         const pmC = pmCeMois(), pmI = cbImm();
         const libre = parseFloat(document.getElementById('sReel').textContent) - (pmI ? pmC.dues - pmC.payees : 0);
@@ -5871,6 +5956,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.g
         </div>
         <label class="cr-fin" id="edDateRow">📅 Date de la dépense <small>(avant la fin de mois = déjà clôturée)</small><input type="date" id="edDate"></label>
         <label class="cr-fin" id="edFinRow">📅 Dernière échéance <small>(facultatif)</small><input type="date" id="edFin"></label>
+        <label class="cr-fin" id="edJourRow"><span id="edJourLbl">📅 Prélevé le</span> <select id="edJour" class="cb-select ed-jour"></select> <small>(cochée toute seule ce jour-là)</small></label>
+        <label class="once-chk" id="edRecRow"><input type="checkbox" id="edRec"> 🔁 Tous les mois <small>(ajoutée toute seule au journal chaque mois)</small></label>
         <div class="nc-err" id="edErr"></div>
         <div class="ed-actions">
             <button class="ed-del" onclick="deleteEdit()" aria-label="Supprimer la ligne">🗑 Supprimer</button>
@@ -5920,6 +6007,16 @@ function openEdit(kind, a, b) {
     const showFin = kind === 'fix' && (crIsCat(edCatName(edRef)) || !!it.fin);
     document.getElementById('edFinRow').style.display = showFin ? '' : 'none';
     document.getElementById('edFin').value = showFin ? (it.fin || '') : '';
+    const showJour = kind === 'fix' || kind === 'trib';
+    document.getElementById('edJourRow').style.display = showJour ? '' : 'none';
+    if (showJour) {
+        document.getElementById('edJourLbl').textContent = kind === 'trib' ? '📅 Versé le' : '📅 Prélevé le';
+        document.getElementById('edJour').innerHTML = '<option value="">jour ?</option>' + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+        document.getElementById('edJour').value = it.jour ? String(it.jour) : '';
+    }
+    const showRec = isTx && !it.compte;
+    document.getElementById('edRecRow').style.display = showRec ? '' : 'none';
+    document.getElementById('edRec').checked = !!(showRec && it.rec && store.recurrents.some(r => r.id === it.rec));
     const kinds = { fix: 'Charge fixe', var: 'Dépense', trib: 'Revenu', tx: 'Dépense CB' };
     document.getElementById('edKind').textContent = kinds[kind] + (edCatName(edRef) ? ' · ' + edCatName(edRef) : '');
     document.getElementById('edErr').textContent = '';
@@ -5954,6 +6051,11 @@ function saveEdit() {
         const f = document.getElementById('edFin').value;
         if (f) it.fin = f; else delete it.fin;
     }
+    if (edRef.kind === 'fix' || edRef.kind === 'trib') {
+        const j = +document.getElementById('edJour').value;
+        if (j) { if (+it.jour !== j) delete it.autoMois; it.jour = j; } else { delete it.jour; delete it.autoMois; }
+        if (j) recRun(false);   // jour déjà passé ce mois-ci : cochée tout de suite
+    }
     if (edRef.kind === 'tx') {
         it.cat = document.getElementById('edCat').value;
         it.type = document.querySelector('input[name="edType"]:checked').value;
@@ -5962,6 +6064,18 @@ function saveEdit() {
         else if (!it.date || edYmd(new Date(it.date)) !== dv) {
             const [y, m, j] = dv.split('-').map(Number);
             it.date = new Date(y, m - 1, j, 12, 0, 0).toISOString();   // midi : le jour choisi, quel que soit le fuseau
+        }
+        if (document.getElementById('edRecRow').style.display !== 'none') {
+            const r = it.rec && store.recurrents.find(x => x.id === it.rec);
+            if (document.getElementById('edRec').checked) {
+                // 🔁 : la dépense devient un modèle, répété chaque mois au même jour (ce mois-ci = cette dépense)
+                const dd = it.date ? new Date(it.date) : new Date();
+                const o = { l: it.lib, amt: it.amt, cat: it.cat || '', type: it.type, jour: dd.getDate() };
+                if (r) Object.assign(r, o);
+                else { o.debut = edYmd(dd); const id = 'rc' + Date.now().toString(36); store.recurrents.push({ id, ...o, last: recKey(it.date ? new Date(it.date) : new Date()) }); it.rec = id; }
+            } else if (r) {
+                store.recurrents = store.recurrents.filter(x => x.id !== r.id); delete it.rec;
+            }
         }
     }
     closeEdit();
@@ -6247,7 +6361,15 @@ function pvBase() {
             ? { k: 'var|' + c.name, name: c.name, base: 0, hint: 'une seule fois (ce mois-ci)' }
             : c.budget > 0
             ? { k: 'var|' + c.name, name: c.name, base: c.budget, hint: 'budget du mois' }
-            : { k: 'var|' + c.name, name: c.name, base: varSpent(c), hint: 'dépensé ce mois' }),
+            : recPendSum('immediat', c.name) + recPendSum('differe', c.name) > 0
+            ? { k: 'var|' + c.name, name: c.name, base: varSpent(c) + recPendSum('immediat', c.name) + recPendSum('differe', c.name), hint: 'dépensé ce mois + récurrentes à venir', recB: c.name }
+            : { k: 'var|' + c.name, name: c.name, base: varSpent(c), hint: 'dépensé ce mois', recB: c.name })
+            .concat((() => {   // récurrentes sans catégorie (ou d'une catégorie supprimée) : comptées chaque mois
+                const noms = store.variables.map(c => c.name);
+                const L = store.recurrents.filter(r => !noms.includes(r.cat || '') && !epIsCat(r.cat));
+                const t = L.filter(r => recActive(r)).reduce((a, r) => a + (+r.amt || 0), 0);
+                return L.length ? [{ k: 'var|🔁 Récurrentes sans catégorie', name: '🔁 Récurrentes sans catégorie', base: t, hint: L.length + ' récurrente' + (L.length > 1 ? 's' : ''), recB: null }] : [];
+            })()),
         // épargne : virements du mois + saisies « Épargne » (ou le budget de la catégorie Épargne s'il est plus grand)
         ep: Math.max(0, epVirMois() + Math.max(epJournalMois(), (epCat && epCat.budget) || 0)),
     };
@@ -6258,7 +6380,7 @@ function pvDepartAuto() {
     const tTrib = store.tributs.reduce((s, c) => s + sum(c.items), 0);
     const tf = store.fixes.reduce((s, c) => s + sum(c.items), 0);
     const jImm = txMain().filter(t => t.type !== 'differe' && !epIsCat(t.cat)).reduce((s, t) => s + t.amt, 0);
-    return store.solde + tTrib - tf - jImm - epJournalMois() - epVirMois() - (store.encoursPrec || 0) - budgetResteImm() - (cbImm() ? pmCeMois().dues : 0);
+    return store.solde + tTrib - tf - jImm - epJournalMois() - epVirMois() - (store.encoursPrec || 0) - budgetResteImm() - (cbImm() ? pmCeMois().dues : 0) - recPendSum('immediat');
 }
 /* Épargne de départ = total des comptes épargne à la fin du mois en cours */
 function pvEpDepart() { return epTotal(); }
@@ -6272,9 +6394,10 @@ function pvCbNow() {
     let tot = 0, enCours = 0;
     cats.forEach(c => {
         const d = diff.filter(t => t.cat === c.name).reduce((a, t) => a + t.amt, 0);
-        enCours += d; tot += Math.max(d, c.budget || 0);
+        enCours += d; tot += Math.max(d + recPendSum('differe', c.name), c.budget || 0);   // + récurrentes différées à venir ce mois
     });
-    const autres = diff.filter(t => !cats.some(c => c.name === t.cat)).reduce((a, t) => a + t.amt, 0);
+    const autres = diff.filter(t => !cats.some(c => c.name === t.cat)).reduce((a, t) => a + t.amt, 0)
+        + recPending().filter(r => recType(r) === 'differe' && !cats.some(c => c.name === (r.cat || ''))).reduce((a, r) => a + (+r.amt || 0), 0);
     const pm = pmCeMois().dues;   // mensualités « plusieurs fois » du mois, dans l'encours
     return { tot: tot + autres + pm, enCours: enCours + autres + pm };
 }
@@ -6298,6 +6421,7 @@ function pvCompute() {
                     const fini = l.items.length - act.length;
                     if (fini) hint += ` · ${fini} crédit${fini > 1 ? 's' : ''} terminé${fini > 1 ? 's' : ''}`;
                 }
+                if (l.recB !== undefined) base = Math.max(0, base + recAdj(l.recB, mo.key));   // récurrentes qui commencent / s'arrêtent
                 return { ...l, base, hint, amt: ov[l.k] !== undefined ? ov[l.k] : base, edited: ov[l.k] !== undefined };
             });
         });
@@ -6612,7 +6736,7 @@ document.addEventListener('keydown', e => {
         <p class="pref-note" id="prefCbNote"></p>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 05-12 · 15h50</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 06-12 · 10h25</p>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
 </div>
@@ -7481,5 +7605,218 @@ function accCalMaj(){ try{ var d=new Date(), m=document.getElementById('calM'); 
  }catch(e){} }
 document.addEventListener('DOMContentLoaded', accCalMaj); setInterval(accCalMaj, 60000); document.addEventListener('visibilitychange', accCalMaj);
 </script>
+<style>
+/* Dépenses récurrentes + comparaison des catégories (06-12) */
+.jour-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10px; background: rgba(125,207,255,0.16); color: #bfe8ff; vertical-align: middle; }
+.tx-badge.rec { margin-left: 4px; background: rgba(195,155,255,0.2); color: #e2d2ff; }
+.jour-add { margin-top: 6px; }
+.cr-fin .ed-jour { flex: 0 0 auto; width: auto !important; min-width: 86px; height: 38px !important; margin: 0 !important; padding: 0 26px 0 10px !important; }
+#editWin .ed-jour { flex: 0 0 auto; width: auto !important; min-width: 86px; height: 42px !important; margin: 0 !important; }
+#recForm .seg { width: 100%; }
+.rec-card .pm-sub b { font-weight: 600; }
+.rec-ok { color: #7dffa8; }
+.rec-wait { color: #ffd27a; }
+.cam-d { width: 64px; text-align: right; white-space: nowrap; font-size: 11px; opacity: .9; }
+.cam-d.up { color: #ffb199; } .cam-d.down { color: #8fffb4; } .cam-d.eq { opacity: .5; }
+.cam-cmp { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); }
+.cam-cmp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; margin-bottom: 8px; }
+.cam-cmp-h b { font-weight: 700; }
+.cam-key { display: flex; gap: 14px; font-size: 11px; opacity: .8; margin-bottom: 6px; }
+.cam-key i { display: inline-block; width: 14px; height: 6px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+.cam-row { display: grid; grid-template-columns: minmax(70px, 34%) 1fr; gap: 4px 10px; align-items: center; padding: 4px 0; }
+.cam-row .cn { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-bars { display: flex; flex-direction: column; gap: 2px; }
+.cam-bar { display: flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; }
+.cam-bar span { display: block; height: 7px; min-width: 2px; border-radius: 0 4px 4px 0; }
+.cam-bar.prev span { background: rgba(255,255,255,0.32); }
+.cam-bar.prev { opacity: .75; }
+.cam-go { background: none; border: none; font-size: 18px; cursor: pointer; padding: 0 4px; }
+html[data-theme="sobre"] .jour-tag { border-radius: 3px; }
+</style>
+<script>
+/* =============================================
+   DÉPENSES RÉCURRENTES — liste et formulaire (page Dépenses)
+   Les calculs sont avec les autres (recRun, recPendSum…) dans le script principal.
+   ============================================= */
+let recEdit = null;
+function recEur(v) { return (+v).toFixed(2).replace('.', ',') + ' €'; }
+function recOpenForm(id) {
+    const r = id && store.recurrents.find(x => x.id === id);
+    recEdit = r ? r.id : null;
+    document.getElementById('recFormTitle').textContent = r ? 'Modifier la dépense récurrente' : 'Nouvelle dépense récurrente';
+    document.getElementById('recSaveLbl').textContent = r ? 'Enregistrer' : 'Ajouter';
+    document.getElementById('recLib').value = r ? r.l : '';
+    document.getElementById('recAmt').value = r ? r.amt : '';
+    document.getElementById('recDebut').value = r ? (r.debut || recKey() + '-' + String(recJour(r)).padStart(2, '0')) : pmToday();
+    document.getElementById('recFin').value = r && r.fin ? r.fin : '';
+    const names = store.variables.map(c => c.name);
+    document.getElementById('recCat').innerHTML = '<option value="">Sans catégorie</option>' + names.map(n => `<option value="${escTx(n)}">${escTx(n)}</option>`).join('')
+        + (r && r.cat && !names.includes(r.cat) ? `<option value="${escTx(r.cat)}">${escTx(r.cat)}</option>` : '');
+    document.getElementById('recCat').value = r ? (r.cat || '') : '';
+    document.getElementById('recTypeRow').style.display = cbImm() ? 'none' : '';
+    document.querySelector(`input[name="recType"][value="${r && r.type === 'differe' ? 'differe' : (r ? 'immediat' : (cbImm() ? 'immediat' : 'differe'))}"]`).checked = true;
+    if (r) document.getElementById('recNowRow').style.display = 'none'; else recNowRefresh();
+    document.getElementById('recErr').textContent = '';
+    const f = document.getElementById('recForm'); f.hidden = false;
+    f.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+/* Nouvelle récurrente : si son jour est déjà passé ce mois-ci, Ben choisit s'il faut l'ajouter (pas de doublon s'il l'a déjà saisie) */
+function recNowRefresh() {
+    const d = document.getElementById('recDebut').value, now = new Date();
+    const row = document.getElementById('recNowRow');
+    // commence un mois prochain : rien à décider pour ce mois-ci
+    if (d && d.slice(0, 7) > recKey()) { row.style.display = 'none'; document.getElementById('recNow').checked = true; return; }
+    row.style.display = '';
+    const j = d ? +d.slice(8, 10) : now.getDate(), passe = j <= now.getDate();
+    document.getElementById('recNow').checked = true;
+    document.getElementById('recNowLbl').textContent = passe
+        ? "L'ajouter aussi au journal ce mois-ci (décoche si tu l'as déjà saisie)"
+        : `Elle sera ajoutée au journal le ${j} (décoche si tu l'as déjà saisie ce mois-ci)`;
+}
+function recCloseForm() { document.getElementById('recForm').hidden = true; recEdit = null; }
+function recSave() {
+    const l = document.getElementById('recLib').value.trim(), amt = parseFloat(document.getElementById('recAmt').value);
+    const err = document.getElementById('recErr');
+    if (!l) { err.textContent = 'Indique un libellé.'; return; }
+    if (isNaN(amt) || amt <= 0) { err.textContent = 'Indique le montant par mois.'; return; }
+    const debut = document.getElementById('recDebut').value, fin = document.getElementById('recFin').value;
+    if (!debut) { err.textContent = 'Indique la date de la première fois.'; return; }
+    if (fin && fin < debut) { err.textContent = 'La dernière fois est avant la première.'; return; }
+    const o = { l, amt: +amt.toFixed(2), jour: +debut.slice(8, 10) || 1, debut, fin: fin || undefined, cat: document.getElementById('recCat').value,
+        type: cbImm() ? 'immediat' : document.querySelector('input[name="recType"]:checked').value };
+    if (!o.fin) delete o.fin;
+    if (recEdit) { const r = store.recurrents.find(x => x.id === recEdit); Object.assign(r, o); if (!fin) delete r.fin; }
+    else {
+        const r = { id: 'rc' + Date.now().toString(36), ...o };
+        if (!document.getElementById('recNow').checked) r.last = recKey();   // déjà saisie ce mois-ci : reprend le mois prochain
+        store.recurrents.push(r);
+        recRun(false);
+    }
+    recCloseForm(); render();
+}
+function recDelete(id) {
+    const r = store.recurrents.find(x => x.id === id); if (!r) return;
+    if (!confirm(`Arrêter « ${r.l} » ?\n\nLes dépenses déjà ajoutées au journal restent.`)) return;
+    store.recurrents = store.recurrents.filter(x => x.id !== id);
+    render();
+}
+function recRender() {
+    const el = document.getElementById('recList'); if (!el) return;
+    const k = recKey(), tot = store.recurrents.reduce((a, r) => a + (+r.amt || 0), 0);
+    document.getElementById('recTotal').textContent = tot.toFixed(2) + '€';
+    if (!store.recurrents.length) { el.innerHTML = `<div class="sum-label" style="text-align:center;opacity:0.6;margin:6px 0 12px">Aucune dépense récurrente. Touche + pour ajouter un abonnement, ou ouvre une dépense du journal et coche 🔁 Tous les mois.</div>`; return; }
+    const L = store.recurrents.slice().sort((a, b) => recJour(a) - recJour(b) || b.amt - a.amt);
+    el.innerHTML = L.map(r => {
+        const fait = r.last === k, j = recJour(r);
+        const fmt = d => pmFmtD(d);
+        const etat = r.fin && r.fin.slice(0, 7) < k ? `<span>✓ terminée</span>`
+            : r.debut && r.debut.slice(0, 7) > k ? `<span class="rec-wait">commence le ${fmt(r.debut)}</span>`
+            : fait ? `<span class="rec-ok">✓ ajoutée ce mois-ci</span>` : `<span class="rec-wait">à venir le ${j}</span>`;
+        const per = r.fin ? `<div class="pm-sub"><span>jusqu'au ${fmt(r.fin)}</span></div>` : '';
+        return `<div class="pm-card rec-card${r.fin && r.fin.slice(0, 7) < k ? ' done' : ''}" data-rec-edit="${r.id}" role="button" tabindex="0" aria-label="Modifier ${escTx(r.l)}">
+            <div class="pm-top"><span class="pm-name">🔁 ${escTx(r.l)}</span><span class="pm-amt">${recEur(r.amt)}<small style="font-size:11px;opacity:.7"> /mois</small></span>
+                <button class="pm-del" data-rec-del="${r.id}" aria-label="Arrêter ${escTx(r.l)}">🗑</button></div>
+            <div class="pm-sub"><span>le ${r.jour} de chaque mois · ${escTx(r.cat || 'Sans catégorie')}${cbImm() ? '' : ' · <b>' + (recType(r) === 'differe' ? 'Différé' : 'Immédiat') + '</b>'}</span><span>${etat}</span></div>${per}
+        </div>`;
+    }).join('');
+}
+document.getElementById('recList').addEventListener('click', e => {
+    const d = e.target.closest('[data-rec-del]'); if (d) { e.stopPropagation(); recDelete(d.dataset.recDel); return; }
+    const c = e.target.closest('[data-rec-edit]'); if (c) recOpenForm(c.dataset.recEdit);
+});
+document.getElementById('recList').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-rec-edit]')) { e.preventDefault(); e.target.click(); } });
+document.getElementById('recDebut').addEventListener('change', () => { if (!recEdit) recNowRefresh(); });
+/* la liste suit chaque mise à jour des chiffres */
+(function () { const u0 = update; update = function () { u0.apply(this, arguments); try { recRender(); } catch (e) { console.error(e); } }; })();
+
+/* Ajout automatique : avec la synchro, seulement APRÈS avoir récupéré le serveur
+   (sinon un appareil en retard ajouterait les mêmes dépenses et écraserait celles des autres) */
+function recAuto() { if (recRun(false)) render(); }
+(function () {
+    const s0 = sySync;
+    sySync = async function () {
+        const ran = syOn() && !syBusy && navigator.onLine !== false;
+        await s0.apply(this, arguments);
+        if (!syOn() || (ran && !syLastErr)) recAuto();
+    };
+})();
+if (!syOn()) recAuto(); else recRender();
+setInterval(() => { if (document.hidden) return; if (!syOn()) recAuto(); else sySync(false); }, 15 * 60 * 1000);   // passage à un nouveau jour, appli restée ouverte
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !syOn()) recAuto(); });
+
+/* =============================================
+   CATÉGORIES : comparaison avec le mois précédent (sous le camembert de l'Historique)
+   ============================================= */
+function camPrevOf(sel) {
+    const closed = (store.historiqueMois || []).map((h, i) => h && h.repart ? { i, h } : null).filter(Boolean)
+        .sort((a, b) => String(a.h.date).localeCompare(String(b.h.date)));
+    if (sel === 'live') return closed.pop() || null;
+    const cur = store.historiqueMois[sel]; if (!cur) return null;
+    const avant = closed.filter(c => String(c.h.date) < String(cur.date));
+    return avant.pop() || null;
+}
+(function () {
+    const r0 = camRender;
+    camRender = function () {
+        r0.apply(this, arguments);
+        const el = document.getElementById('camCard'); if (!el) return;
+        try {
+            const R = camMois === 'live' ? camRepart() : store.historiqueMois[camMois].repart;
+            const P = camPrevOf(camMois);
+            const pick = X => camFixes ? X.dep.concat(X.fix.map(f => ({ name: f.name, amt: f.amt, fixe: true }))) : X.dep.slice();
+            const parts = pick(R).sort((a, b) => b.amt - a.amt);
+            const eur = n => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + '€';
+            const nomCur = camMois === 'live' ? MOIS_NOMS[new Date().getMonth()] : MOIS_NOMS[camMois];
+            let box = '';
+            if (!P) {
+                box = `<div class="cam-cmp"><div class="cam-empty" style="padding:4px">Comparaison avec le mois précédent : disponible après une fin de mois.</div></div>`;
+            } else {
+                const prev = {}; pick(P.h.repart).forEach(p => { prev[p.name] = (prev[p.name] || 0) + p.amt; });
+                const nomPrev = MOIS_NOMS[P.i];
+                // écart dans la légende du camembert
+                const lis = el.querySelectorAll('.cam-leg li');
+                parts.forEach((p, i) => {
+                    if (!lis[i]) return;
+                    const a = prev[p.name] || 0, d = Math.round(p.amt - a);
+                    const sp = document.createElement('span');
+                    sp.className = 'cam-d ' + (!a ? 'up' : d > 0 ? 'up' : d < 0 ? 'down' : 'eq');
+                    sp.textContent = !a ? 'nouveau' : d > 0 ? '▲ ' + eur(d) : d < 0 ? '▼ ' + eur(-d) : '=';
+                    sp.title = `${nomPrev} : ${eur(a)}`;
+                    lis[i].appendChild(sp);
+                });
+                // barres : ce mois (couleur de la catégorie) et le mois précédent (gris), catégories des deux mois
+                const col = {}; parts.forEach((p, i) => { col[p.name] = CAM_COLS[i % CAM_COLS.length]; });
+                const noms = parts.map(p => p.name).concat(Object.keys(prev).filter(n => !parts.some(p => p.name === n) && prev[n] > 0));
+                const cur = {}; parts.forEach(p => { cur[p.name] = p.amt; });
+                const max = Math.max(1, ...noms.map(n => Math.max(cur[n] || 0, prev[n] || 0)));
+                const tC = parts.reduce((a, p) => a + p.amt, 0), tP = Object.values(prev).reduce((a, v) => a + v, 0), dT = Math.round(tC - tP);
+                box = `<div class="cam-cmp">
+                    <div class="cam-cmp-h"><span>📊 Comparé à <b>${nomPrev}</b></span>
+                        <span>${eur(tC)} contre ${eur(tP)} · <b class="cam-d ${dT > 0 ? 'up' : dT < 0 ? 'down' : 'eq'}" style="width:auto">${dT > 0 ? '▲ ' + eur(dT) : dT < 0 ? '▼ ' + eur(-dT) : '='}</b></span></div>
+                    <div class="cam-key"><span><i style="background:#fff"></i>${nomCur}</span><span><i style="background:rgba(255,255,255,0.32)"></i>${nomPrev}</span></div>
+                    ${noms.map(n => `<div class="cam-row" title="${camEsc(n)} : ${eur(cur[n] || 0)} en ${nomCur}, ${eur(prev[n] || 0)} en ${nomPrev}">
+                        <span class="cn">${camEsc(n)}</span>
+                        <div class="cam-bars">
+                            <div class="cam-bar"><span style="width:${((cur[n] || 0) / max * 100 * 0.78).toFixed(1)}%;background:${col[n] || 'rgba(255,255,255,0.6)'}"></span>${eur(cur[n] || 0)}</div>
+                            <div class="cam-bar prev"><span style="width:${((prev[n] || 0) / max * 100 * 0.78).toFixed(1)}%"></span>${eur(prev[n] || 0)}</div>
+                        </div></div>`).join('')}
+                </div>`;
+            }
+            el.insertAdjacentHTML('beforeend', box);
+        } catch (e) { console.error(e); }
+    };
+})();
+/* Raccourci depuis le journal : voir la répartition du mois */
+function camGo() { nav(3); setTimeout(() => { const c = document.getElementById('camCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 380); }
+(function () {
+    const h = document.getElementById('txLoupe'); if (!h) return;
+    const b = document.createElement('button');
+    b.className = 'tx-loupe cam-go'; b.title = 'Répartition par catégorie'; b.setAttribute('aria-label', 'Voir la répartition des dépenses par catégorie');
+    b.textContent = '🥧'; b.onclick = camGo;
+    h.parentNode.insertBefore(b, h);
+})();
+render();
+</script>
+
 </body>
 </html>
