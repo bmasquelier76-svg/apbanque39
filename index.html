@@ -2186,9 +2186,9 @@ html[data-theme="metal"] #accueilPage .acc-bento .bt-enc .enc-part b { font-fami
 .params-menu small { display: block; font-size: 11px; opacity: 0.6; }
 .params-veil { display: none; position: fixed; inset: 0; z-index: 11999; }
 .params-veil.open { display: block; }
-#prefsModal .modal-box { max-width: 380px; text-align: left; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0 !important; }
-#prefsModal .modal-box > .modal-cancel { position: sticky; bottom: 0; z-index: 2; width: 100%; margin: 10px 0 0; padding: 12px; border-radius: 14px 14px 0 0; background: #121218 !important; color: #fff !important; font-size: 14px; font-weight: 600; box-shadow: 0 -8px 16px rgba(0,0,0,0.4); }
-#prefsModal .pref-x { position: sticky; top: 0; float: right; z-index: 3; width: 34px; height: 34px; margin: -6px -6px 0 0; border-radius: 50%; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.45); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+#prefsModal { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; align-items: safe center !important; padding: 12px; }
+#prefsModal .modal-box { max-width: 380px; text-align: left; max-height: none !important; overflow: visible !important; margin: auto; flex: 0 0 auto; }
+#prefsModal .modal-box > .modal-cancel { display: block; width: 100%; margin: 12px 0 0; padding: 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.18) !important; background: rgba(255,255,255,0.08) !important; color: #fff !important; font-size: 14px; font-weight: 600; }
 #prefsModal .modal-title { text-align: center; }
 .pref-sec { font-family: var(--f-label); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.55); margin: 4px 2px 8px; }
 .pref-opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
@@ -6845,8 +6845,8 @@ neoSync();
 </div>
 <div id="prefsModal" class="modal-overlay" onclick="if(event.target===this)closePrefs()">
     <div class="modal-box" role="dialog" aria-modal="true" aria-label="Préférences">
-        <button class="pref-x" onclick="closePrefs()" aria-label="Fermer">×</button>
         <div class="modal-title">PRÉFÉRENCES</div>
+        <div class="pref-scroll">
         <div class="pref-sec">Ma carte bancaire</div>
         <div class="pref-opts" id="prefCbOpts">
             <button class="pref-opt" data-cb="immediat"><span class="pref-dot"></span><span><b>Débit immédiat</b><small>Chaque paiement CB sort tout de suite du compte. Le Solde Prévisionnel réserve le reste des budgets de tes catégories.</small></span></button>
@@ -6861,7 +6861,8 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 17h24</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 17h46</p>
+        </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
 </div>
