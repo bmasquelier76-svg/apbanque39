@@ -2380,6 +2380,10 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
                 <span class="ico" aria-hidden="true">📅</span>
                 <span class="icon-tip">Fin de mois</span>
             </button>
+            <button class="icon-btn btn-projet" onclick="openProjet()" title="Projet d'achat" aria-label="Projet d'achat">
+                <span class="ico" aria-hidden="true">🛍️</span>
+                <span class="icon-tip">Projet</span>
+            </button>
         </div>
 
         <!-- ACCUEIL EN MOSAÏQUE : tuiles de formes et tailles différentes -->
@@ -2605,6 +2609,7 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
         <button class="nav-btn nb-fix" onclick="nav(1)"><span class="ico" aria-hidden="true">🧾</span><span class="nb-lbl">Fixes</span></button>
         <button class="nav-btn nb-dep active" onclick="nav(2)"><span class="ico" aria-hidden="true">💳</span><span class="nb-lbl">Dépenses</span></button>
         <button class="nav-btn nb-hist" onclick="nav(3)"><span class="ico" aria-hidden="true">📅</span><span class="nb-lbl">Historique</span></button>
+        <button class="nav-btn nb-proj" onclick="openProjet()"><span class="ico" aria-hidden="true">🛍️</span><span class="nb-lbl">Projet</span></button>
     </nav>
 
 </div>
@@ -3194,7 +3199,7 @@ const KEY = 'sanct_v4_triple';
 const varCats = []; // plus de catégories prédéfinies — tout est créé par l'utilisateur
 const MOIS_NOMS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 
-function save() { localStorage.setItem(KEY, JSON.stringify(store)); }
+function save() { if (window.pjSimOn) return; localStorage.setItem(KEY, JSON.stringify(store)); }   // simulation de projet : rien n'est enregistré
 
 const STORE_FRESH = !localStorage.getItem(KEY);
 let store = JSON.parse(localStorage.getItem(KEY)) || {
@@ -6345,6 +6350,99 @@ document.addEventListener('keydown', e => {
 });
 </script>
 <!-- FENÊTRE BUDGET 12 MOIS -->
+<!-- PROJET D'ACHAT (2026-12-19, demande de Ben) : simuler dans Budget 12 mois, ou valider en « plusieurs fois » -->
+<div id="pjModal" class="modal-overlay" onclick="if(event.target===this)closeProjet()">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-label="Projet d'achat">
+        <div class="modal-title">🛍️ PROJET D'ACHAT</div>
+        <label class="pm-f"><span>Quoi ?</span><input type="text" id="pjLib" placeholder="Ex : canapé, vélo, vacances" maxlength="40"></label>
+        <label class="pm-f"><span>Montant total</span><input type="number" id="pjTot" placeholder="Total €" inputmode="decimal" oninput="pjPreview()"></label>
+        <div class="pm-row">
+            <label class="pm-f"><span>En combien de fois</span><select id="pjN" class="cb-select" onchange="pjPreview()"></select></label>
+            <label class="pm-f"><span>À partir du</span><input type="date" id="pjDeb" onchange="pjPreview()"></label>
+        </div>
+        <div class="pm-prev" id="pjPrev"></div>
+        <div class="nc-err" id="pjErr"></div>
+        <button type="button" class="pj-btn pj-sim" onclick="pjSimuler()">🔮 Simuler dans le Budget 12 mois</button>
+        <button type="button" class="pj-btn pj-ok" onclick="pjValider()">✓ Valider l'achat</button>
+        <button class="modal-cancel" onclick="closeProjet()">Fermer</button>
+    </div>
+</div>
+<script>
+let pjSnap = null;
+window.pjSimOn = false;
+function pjToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function pjVals() {
+    const l = document.getElementById('pjLib').value.trim(), tot = parseFloat(document.getElementById('pjTot').value);
+    const n = +document.getElementById('pjN').value || 1, deb = document.getElementById('pjDeb').value;
+    return { l, tot, n, deb };
+}
+function pjItem(v) {
+    const total = +(+v.tot).toFixed(2), mens = Math.ceil(total / v.n * 100) / 100;
+    return { l: v.l, mens: Math.min(mens, total), amt: total, n: v.n, achat: v.deb, fin: pmFinAuto(v.deb, v.n) };
+}
+function pjPreview() {
+    const v = pjVals(), el = document.getElementById('pjPrev');
+    if (isNaN(v.tot) || v.tot <= 0 || !v.deb) { el.textContent = ''; return; }
+    const it = pjItem(v), a = pmParse(v.deb), f = pmParse(it.fin);
+    const eur = x => x.toFixed(2).replace('.', ',') + ' €';
+    el.textContent = v.n === 1 ? `En une fois : ${eur(it.amt)} en ${MOIS_NOMS[a.m]} ${a.y}.`
+        : `${v.n} × ${eur(it.mens)}${pmMontant(it, v.n - 1) !== it.mens ? ' (dernière ' + eur(pmMontant(it, v.n - 1)) + ')' : ''}, de ${MOIS_NOMS[a.m]} ${a.y} à ${MOIS_NOMS[f.m]} ${f.y}.`;
+}
+function pjCheck(v) {
+    const err = document.getElementById('pjErr'); err.textContent = '';
+    if (!v.l) { err.textContent = "Indique ce que tu veux acheter."; return false; }
+    if (isNaN(v.tot) || v.tot <= 0) { err.textContent = 'Indique le montant total.'; return false; }
+    if (!v.deb) { err.textContent = 'Indique à partir de quand.'; return false; }
+    return true;
+}
+function openProjet() {
+    const sel = document.getElementById('pjN');
+    if (!sel.options.length) sel.innerHTML = [1, ...PM_FOIS].map(v => `<option value="${v}">${v === 1 ? 'En 1 fois' : v + ' fois'}</option>`).join('');
+    if (!sel.value) sel.value = '3';
+    if (!document.getElementById('pjDeb').value) document.getElementById('pjDeb').value = pjToday();
+    document.getElementById('pjErr').textContent = '';
+    pjPreview();
+    if (typeof closeParamsMenu === 'function') try { closeParamsMenu(); } catch (e) {}
+    document.getElementById('pjModal').style.display = 'flex';
+}
+function closeProjet() { document.getElementById('pjModal').style.display = 'none'; }
+/* Simuler : l'achat est ajouté pour l'affichage seulement ; rien n'est enregistré ni synchronisé, tout est remis comme avant à la fermeture */
+function pjSimuler() {
+    const v = pjVals(); if (!pjCheck(v)) return;
+    pjSnap = JSON.stringify(store); window.pjSimOn = true;
+    store.plusieurs.push({ id: 'pjsim', sim: true, ...pjItem(v) });
+    render();
+    closeProjet();
+    const it = pjItem(v), a = pmParse(v.deb);
+    const bar = document.getElementById('pvSimBar');
+    bar.innerHTML = `<b>🔮 Simulation</b> · ${v.l.replace(/[&<>"]/g, '')} : ${v.n === 1 ? it.amt.toFixed(2).replace('.', ',') + ' €' : v.n + ' × ' + it.mens.toFixed(2).replace('.', ',') + ' €'} à partir de ${MOIS_NOMS[a.m]} ${a.y}<br><small>Rien n'est enregistré.</small>`;
+    bar.hidden = false; document.getElementById('pvSimClose').hidden = false;
+    document.getElementById('pvWin').classList.add('pv-sim');
+    openPvWin();
+}
+function pjSimEnd() {
+    if (!window.pjSimOn) return;
+    store = JSON.parse(pjSnap); pjSnap = null; window.pjSimOn = false;
+    document.getElementById('pvSimBar').hidden = true; document.getElementById('pvSimClose').hidden = true;
+    document.getElementById('pvWin').classList.remove('pv-sim');
+    render();
+    document.getElementById('pjModal').style.display = 'flex';
+}
+window.addEventListener('DOMContentLoaded', () => { const c = window.closePvWin; window.closePvWin = function () { c.apply(this, arguments); pjSimEnd(); }; });   // après la définition de closePvWin (plus bas)
+/* Valider : l'achat devient un règlement « plusieurs fois » (Dépenses), compté dans le mois, le Prévisionnel et le Budget 12 mois */
+function pjValider() {
+    const v = pjVals(); if (!pjCheck(v)) return;
+    if (window.pjSimOn) pjSimEnd();
+    store.plusieurs.push({ id: 'pm' + Date.now().toString(36), ...pjItem(v) });
+    save(); render();
+    if (typeof libMemoAdd === 'function') { libMemoAdd(v.l, ''); save(); }
+    closeProjet();
+    ['pjLib', 'pjTot'].forEach(id => document.getElementById(id).value = ''); document.getElementById('pjDeb').value = ''; document.getElementById('pjPrev').textContent = '';
+    if (typeof nav === 'function') nav(2);
+    setTimeout(() => { const l = document.getElementById('pmList'); if (l) l.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 250);
+}
+</script>
+
 <div id="pvOverlay" onclick="if(event.target===this)closePvWin()">
     <div id="pvWin" role="dialog" aria-modal="true" aria-label="Budget 12 mois">
         <div id="pvDeco"></div>
@@ -6353,7 +6451,9 @@ document.addEventListener('keydown', e => {
             <div style="flex:1;min-width:0"><div class="nc-kind" id="pvKind">Prévision</div><div class="nc-title" id="pvTitle">Budget 12 mois</div></div>
             <button class="np-close" onclick="closePvWin()" aria-label="Fermer">×</button>
         </div>
+        <div id="pvSimBar" hidden></div>
         <div id="pvBody"></div>
+        <button type="button" id="pvSimClose" hidden onclick="closePvWin()">Fermer la simulation</button>
         <input type="text" id="pvNumIn" data-numpad style="display:none" aria-hidden="true" tabindex="-1">
     </div>
 </div>
@@ -6873,7 +6973,7 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 19h11</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 19h39</p>
         </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
@@ -7570,6 +7670,7 @@ function syApplyRemote(row) {          // remplace les données de cet appareil 
 }
 /* Au lancement / au retour : récupère les modifications faites sur un autre appareil, puis envoie les siennes */
 async function sySync(first) {
+    if (window.pjSimOn) return;   // simulation de projet en cours : pas de synchro
     if (!syOn() || syBusy || navigator.onLine === false) return;
     syBusy = true; syLastErr = '';
     try {
@@ -7610,7 +7711,7 @@ async function sySync(first) {
     syBusy = false; syStatus();
 }
 function syOnSave() {                  // après chaque modification : envoi 2 s plus tard
-    if (!syOn()) return;
+    if (!syOn() || window.pjSimOn) return;
     { const c = syGet(); if (syHash(JSON.stringify(store)) !== c.hash) { c.localAt = Date.now(); sySet(c); } }
     clearTimeout(syTimer);
     syTimer = setTimeout(() => {
@@ -7989,6 +8090,7 @@ render();
         [() => cls('acOverlay'),      () => call('closeAcWin')],
         [() => cls('epOverlay'),      () => call('closeEpWin')],
         [() => cls('pvOverlay'),      () => call('closePvWin')],
+        [() => vis('pjModal'),        () => call('closeProjet')],
         [() => cls('bgPanel'),        () => call('closeBgPanel')],
         [() => cls('paramsMenu'),     () => call('closeParamsMenu')],
     ];
@@ -8288,6 +8390,30 @@ html.th-neon .modal-box, html.th-neon #paramsMenu { border-color: var(--neo) !im
 .bal-row b { font-size: 24px; white-space: nowrap; }
 .bal-row.bal-total { cursor: default; border-color: rgba(125,207,255,0.35); }
 .bal-hist { display: block; width: 100%; margin: 4px 0 0; background: none; border: none; color: var(--accent, #9ab); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
+/* Projet d'achat */
+.nav-bar { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 7px !important; padding-left: 8px !important; padding-right: 8px !important; }
+.nav-btn.nb-proj { background: linear-gradient(145deg, #ffb26b, #e0702a) !important; box-shadow: 0 4px 14px rgba(224,112,42,0.45), inset 0 1px 0 rgba(255,255,255,0.2) !important; }
+.accueil-actions-row .btn-projet { display: none !important; }
+@media (min-width: 768px) { .accueil-actions-row { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } .accueil-actions-row .btn-projet { display: flex !important; } .btn-projet { background: linear-gradient(145deg, #ffb26b, #e0702a); } }
+html[data-theme="sobre"] .nb-proj, html[data-theme="sobre"] .btn-projet { --sb-ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8h14l-1 13H6z'/%3E%3Cpath d='M9 8V6a3 3 0 0 1 6 0v2'/%3E%3C/svg%3E"); }
+html[data-theme="sobre"] .nav-btn.nb-proj { background: transparent !important; box-shadow: none !important; border: 1px solid transparent !important; border-radius: 8px !important; }
+html[data-theme="sobre"] .nav-bar .nav-btn.nb-proj.active { background: rgba(255,255,255,0.08) !important; }
+#pjModal { overflow-y: auto; align-items: safe center !important; padding: 12px; }
+#pjModal .modal-box { max-width: 400px; text-align: left; margin: auto; }
+#pjModal .modal-title { text-align: center; margin-bottom: 12px; }
+#pjModal .pm-f { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; flex: 1 1 0; min-width: 0; }
+#pjModal .pm-f > span { font-size: 12px; opacity: 0.7; }
+#pjModal .pm-f input, #pjModal .pm-f select { width: 100%; box-sizing: border-box; }
+#pjModal .pm-row { display: flex; gap: 10px; }
+#pjModal .pm-prev { min-height: 18px; margin: 2px 0 8px; font-size: 14px; color: var(--accent); }
+.pj-btn { display: block; width: 100%; margin-top: 10px; padding: 13px; border-radius: 14px; font: 600 15px/1.2 var(--f-body, sans-serif); color: #fff; cursor: pointer; }
+.pj-sim { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.25); }
+.pj-ok { background: linear-gradient(145deg, #2ecc71, #1e9e57); border: 1px solid rgba(255,255,255,0.25); }
+#pjModal .modal-cancel { margin-top: 12px; font-size: 13px; }
+#pvSimBar { position: relative; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,200,80,0.16); border: 1px solid rgba(255,200,80,0.55); color: #fff; font-size: 14px; line-height: 1.35; }
+#pvSimBar small { opacity: 0.75; }
+#pvSimClose { position: relative; display: block; width: 100%; margin: 14px 0 4px; padding: 13px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.35); color: #fff; font: 600 15px/1.2 var(--f-body, sans-serif); cursor: pointer; }
+#pvSimBar[hidden], #pvSimClose[hidden] { display: none !important; }
 </style>
 <script>
 /* Style de l'accueil (propre à chaque appareil, comme le thème) */
