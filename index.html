@@ -3768,6 +3768,7 @@ function renderTributs() {
                 </button>
             </div>
             <label class="cr-fin jour-add">📅 Versé le <select id="trib-j-${cidx}" class="cb-select ed-jour"><option value="">jour ?</option>${JOURS_OPTS}</select> <small>(facultatif : coché tout seul ce jour-là, chaque mois)</small></label>
+            <label class="once-chk"><input type="checkbox" id="trib-o-${cidx}"> 1️⃣ Ce mois-ci seulement <small>(pas récurrent : retiré à la fin du mois)</small></label>
         </div>`;
     }).join('');
 }
@@ -5995,6 +5996,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.g
         <label class="cr-fin" id="edDateRow">📅 Date de la dépense <small>(avant la fin de mois = déjà clôturée)</small><input type="date" id="edDate"></label>
         <label class="cr-fin" id="edFinRow">📅 Dernière échéance <small>(facultatif)</small><input type="date" id="edFin"></label>
         <label class="cr-fin" id="edJourRow"><span id="edJourLbl">📅 Prélevé le</span> <select id="edJour" class="cb-select ed-jour"></select> <small>(cochée toute seule ce jour-là)</small></label>
+        <label class="once-chk" id="edOnceRow"><input type="checkbox" id="edOnce"> 1️⃣ Ce mois-ci seulement <small>(pas récurrent : retiré à la fin du mois)</small></label>
         <label class="once-chk" id="edRecRow"><input type="checkbox" id="edRec"> 🔁 Tous les mois <small>(ajoutée toute seule au journal chaque mois)</small></label>
         <div class="nc-err" id="edErr"></div>
         <div class="ed-actions">
@@ -6052,6 +6054,8 @@ function openEdit(kind, a, b) {
         document.getElementById('edJour').innerHTML = '<option value="">jour ?</option>' + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
         document.getElementById('edJour').value = it.jour ? String(it.jour) : '';
     }
+    document.getElementById('edOnceRow').style.display = kind === 'trib' ? '' : 'none';
+    document.getElementById('edOnce').checked = kind === 'trib' && !!it.once;
     const showRec = isTx && !it.compte;
     document.getElementById('edRecRow').style.display = showRec ? '' : 'none';
     document.getElementById('edRec').checked = !!(showRec && it.rec && store.recurrents.some(r => r.id === it.rec));
@@ -6094,6 +6098,7 @@ function saveEdit() {
         if (j) { if (+it.jour !== j) delete it.autoMois; it.jour = j; } else { delete it.jour; delete it.autoMois; }
         if (j) recRun(false);   // jour déjà passé ce mois-ci : cochée tout de suite
     }
+    if (edRef.kind === 'trib') { if (document.getElementById('edOnce').checked) it.once = true; else delete it.once; }   // revenu ponctuel (prime…)
     if (edRef.kind === 'tx') {
         it.cat = document.getElementById('edCat').value;
         it.type = document.querySelector('input[name="edType"]:checked').value;
@@ -6861,7 +6866,7 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 18h07</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 18h53</p>
         </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
