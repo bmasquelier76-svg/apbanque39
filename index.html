@@ -6861,7 +6861,7 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 17h46</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 18h07</p>
         </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
@@ -8291,6 +8291,44 @@ document.getElementById('prefAccOpts').addEventListener('click', e => {
     accStyleApply(b.dataset.acc);
 });
 accStyleApply(accStyleGet());
+</script>
+<script>
+/* Libellés des boutons du haut et de la barre du bas : rétrécis s'ils débordent (polices larges, ex. Sports méca) */
+(function () {
+    let busy = false;
+    function fitGroup(sel) {
+        const els = [...document.querySelectorAll(sel)].filter(e => e.offsetWidth);
+        els.forEach(el => { el.style.removeProperty('font-size'); el.style.removeProperty('letter-spacing'); });
+        let k = 1, tight = false;
+        els.forEach(el => {
+            const btn = el.closest('button'); const cs = getComputedStyle(btn);
+            const room = btn.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 6;
+            if (room > 0 && el.scrollWidth > room) { tight = true; }
+        });
+        if (!tight) return;
+        els.forEach(el => el.style.setProperty('letter-spacing', '0', 'important'));
+        els.forEach(el => {
+            const btn = el.closest('button'); const cs = getComputedStyle(btn);
+            const room = btn.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 6;
+            if (room > 0 && el.scrollWidth > room) k = Math.min(k, room / el.scrollWidth);
+        });
+        if (k < 1) els.forEach(el => { const fs = parseFloat(getComputedStyle(el).fontSize); el.style.setProperty('font-size', Math.max(6, Math.floor(fs * k * 10) / 10) + 'px', 'important'); });
+    }
+    function fitTips() {
+        if (busy) return; busy = true;
+        fitGroup('.accueil-actions-row .icon-btn .icon-tip');
+        fitGroup('.nav-bar .nav-btn .nb-lbl');
+        requestAnimationFrame(() => { busy = false; });
+    }
+    window.fitTips = fitTips;
+    let t; const later = () => { clearTimeout(t); t = setTimeout(fitTips, 80); };
+    window.addEventListener('resize', later);
+    window.addEventListener('orientationchange', later);
+    new MutationObserver(later).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+    if (document.fonts) document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', later);
+    window.addEventListener('load', later); later();
+})();
 </script>
 </body>
 </html>
