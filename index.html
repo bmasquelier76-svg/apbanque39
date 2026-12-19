@@ -2318,6 +2318,12 @@ html.cb-imm:not(.cb-enc-reste) #accueilPage .acc-bento .bt-enc { display: none !
 .look-sw { row-gap: 22px; margin-bottom: 26px; }
 .look-acts { display: flex; gap: 8px; margin-bottom: 4px; }
 .look-acts .modal-btn { flex: 1; }
+
+/* Propositions de libellés : suite grisée dans le champ */
+#libSug { display: none; position: fixed; z-index: 40000; align-items: center; pointer-events: none; box-sizing: border-box; overflow: hidden; white-space: pre; background: transparent; }
+#libSug .ls-typed { visibility: hidden; white-space: pre; flex: 0 0 auto; }
+#libSug .ls-rest { opacity: 0.42; white-space: pre; overflow: hidden; text-overflow: clip; flex: 0 1 auto; pointer-events: auto; cursor: pointer; }
+#libSug .ls-ok { pointer-events: auto; margin-left: auto; margin-right: 6px; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12); color: inherit; font: 600 15px/1 sans-serif; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -6866,7 +6872,7 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 18h53</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 19-12 · 19h05</p>
         </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
@@ -8333,6 +8339,95 @@ accStyleApply(accStyleGet());
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
     if (document.fonts) document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', later);
     window.addEventListener('load', later); later();
+})();
+</script>
+<script>
+/* Propositions de libellés à la saisie (2026-12-19, demande de Ben) :
+   les libellés déjà saisis (journal, mois clôturés, récurrentes, plusieurs fois, fixes, revenus) sont proposés dès les premières lettres. */
+(function () {
+    const IDS = /^(txLib|pmLib|recLib|edLib|pvExLib|fi-l-\d+|trib-l-\d+)$/;
+    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    function memoAdd(l, cat) {
+        l = String(l || '').trim(); if (!l) return;
+        store.libMemo = store.libMemo || {};
+        const k = norm(l), m = store.libMemo[k] || { l, n: 0 };
+        m.l = l; m.n = (m.n || 0) + 1; if (cat) m.cat = cat; m.t = Date.now();
+        store.libMemo[k] = m;
+    }
+    window.libMemoAdd = memoAdd;
+    function pool(kind) {
+        const map = new Map();
+        const put = (l, cat, w) => { l = String(l || '').trim(); if (!l) return; const k = norm(l); const o = map.get(k) || { l, n: 0, cat: '' }; o.n += w; if (cat && !o.cat) o.cat = cat; map.set(k, o); };
+        const dep = kind === 'dep' || kind === 'all', fix = kind === 'fix' || kind === 'all', rev = kind === 'rev' || kind === 'all';
+        if (dep) {
+            Object.values(store.libMemo || {}).forEach(m => put(m.l, m.cat, m.n * 2));
+            (store.transactions || []).forEach(t => put(t.lib, t.cat, 1));
+            (store.historiqueMois || []).forEach(h => h && [].concat(h.diffDetail || [], h.immDetail || []).forEach(d => put(d.lib, d.cat, 1)));
+            (store.recurrents || []).forEach(r => put(r.l, r.cat, 1));
+            (store.plusieurs || []).forEach(x => put(x.l || x.lib, x.cat, 1));
+        }
+        if (fix) (store.fixes || []).forEach(c => c.items.forEach(i => put(i.l, '', 1)));
+        if (rev) (store.tributs || []).forEach(c => c.items.forEach(i => put(i.lib, '', 1)));
+        return [...map.values()];
+    }
+    function kindOf(id) {
+        if (/^fi-l-/.test(id)) return 'fix';
+        if (/^trib-l-/.test(id)) return 'rev';
+        if (id === 'edLib') return typeof edRef !== 'undefined' && edRef ? (edRef.kind === 'fix' ? 'fix' : edRef.kind === 'trib' ? 'rev' : 'dep') : 'all';
+        if (id === 'pvExLib') return 'all';
+        return 'dep';
+    }
+    // suite grisée dans le champ : « Lec » → « lerc » en gris, validée d'un toucher (ou Tab / flèche droite)
+    const box = document.createElement('div'); box.id = 'libSug';
+    box.innerHTML = '<span class="ls-typed"></span><span class="ls-rest"></span><button type="button" class="ls-ok" aria-label="Valider la proposition">↵</button>';
+    document.body.appendChild(box);
+    const tEl = box.querySelector('.ls-typed'), rEl = box.querySelector('.ls-rest');
+    let cur = null, best = null;
+    function hide() { box.style.display = 'none'; best = null; }
+    function place(inp) {
+        const r = inp.getBoundingClientRect(), cs = getComputedStyle(inp);
+        Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+            paddingLeft: (parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth)) + 'px', paddingRight: '0px',
+            font: cs.font, letterSpacing: cs.letterSpacing, textTransform: cs.textTransform, color: cs.color, lineHeight: r.height + 'px' });
+        // texte trop long pour le champ : pas de suite affichée
+        if (tEl.offsetWidth + rEl.offsetWidth + 40 > r.width - parseFloat(cs.paddingLeft)) { const room = r.width - parseFloat(cs.paddingLeft) - tEl.offsetWidth - 40; if (room < 20) hide(); else rEl.style.maxWidth = room + 'px'; }
+    }
+    function show(inp) {
+        const raw = inp.value, q = norm(raw);
+        if (!q || inp.selectionEnd !== raw.length) { hide(); return; }
+        const list = pool(kindOf(inp.id)).filter(o => { const k = norm(o.l); return k !== q && k.startsWith(q) && o.l.length > raw.length; })
+            .sort((a, b) => (b.n - a.n) || a.l.length - b.l.length || a.l.localeCompare(b.l));
+        if (!list.length) { hide(); return; }
+        best = list[0];
+        tEl.textContent = raw; rEl.textContent = best.l.slice(raw.length); rEl.style.maxWidth = '';
+        box.style.display = 'flex'; place(inp);
+    }
+    function pick() {
+        if (!cur || !best) return;
+        const o = best;
+        cur.value = o.l; hide(); cur.dispatchEvent(new Event('input', { bubbles: true }));
+        // dépense : la catégorie habituelle est choisie si aucune ne l'est encore
+        const catSel = cur.id === 'txLib' ? document.getElementById('txCat') : cur.id === 'edLib' && typeof edRef !== 'undefined' && edRef && edRef.kind === 'tx' ? document.getElementById('edCat') : null;
+        if (catSel && o.cat && !catSel.value && [...catSel.options].some(op => op.value === o.cat)) { catSel.value = o.cat; catSel.dispatchEvent(new Event('change', { bubbles: true })); }
+        try { cur.setSelectionRange(o.l.length, o.l.length); } catch (e) {}
+        hide();
+    }
+    box.addEventListener('pointerdown', e => { if (e.target.closest('.ls-rest, .ls-ok')) { e.preventDefault(); pick(); } });
+    document.addEventListener('focusin', e => { const t = e.target; if (t && t.id && IDS.test(t.id)) { cur = t; t.setAttribute('autocomplete', 'off'); show(t); } });
+    document.addEventListener('input', e => { const t = e.target; if (t && t.id && IDS.test(t.id)) { cur = t; show(t); } });
+    document.addEventListener('focusout', e => { if (e.target === cur) setTimeout(() => { if (document.activeElement !== cur) hide(); }, 120); });
+    document.addEventListener('keydown', e => {
+        if (box.style.display !== 'flex' || e.target !== cur) return;
+        if (e.key === 'Tab' || (e.key === 'ArrowRight' && cur.selectionEnd === cur.value.length)) { e.preventDefault(); pick(); }
+        else if (e.key === 'Escape') hide();
+    });
+    document.addEventListener('selectionchange', () => { if (cur && document.activeElement === cur && box.style.display === 'flex' && cur.selectionEnd !== cur.value.length) hide(); });
+    window.addEventListener('resize', () => { if (box.style.display === 'flex' && cur) place(cur); });
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (box.style.display === 'flex' && cur) place(cur); });
+    document.addEventListener('scroll', () => { if (box.style.display === 'flex' && cur) place(cur); }, true);
+    // mémoire des libellés : gardée même après la fin de mois
+    const _addTx = window.addTx;
+    if (typeof _addTx === 'function') window.addTx = function () { const l = document.getElementById('txLib'), c = document.getElementById('txCat'); const lib = l && l.value, cat = c && c.value; const n = (store.transactions || []).length; _addTx.apply(this, arguments); if ((store.transactions || []).length > n) { memoAdd(lib, cat); save(); } hide(); };
 })();
 </script>
 </body>
