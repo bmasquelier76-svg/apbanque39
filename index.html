@@ -4881,7 +4881,8 @@ function neoSync() {
     const raw = neoColor(), c = neoReadable(raw);
     document.documentElement.classList.toggle('neo-dark', c !== raw.toLowerCase());
     document.documentElement.style.setProperty('--neo', c);
-    if (THEMES.neon) THEMES.neon.tile = `radial-gradient(circle at 50% 115%, ${c} 0%, #07070d 62%)`;
+    document.documentElement.style.setProperty('--neo-raw', raw);
+    if (THEMES.neon) THEMES.neon.tile = `radial-gradient(circle at 50% 115%, ${raw} 0%, #07070d 62%)`;
     return c;
 }
 /* Photos libres de droits (licence Pexels : usage gratuit, sans attribution obligatoire) */
@@ -5078,7 +5079,7 @@ function _thPattern(t, w, h) {
             break; }
         case 'neon': {
             // fond noir, grille en perspective et halo de la couleur néon choisie
-            const c = neoReadable(neoColor()), v = parseInt(c.slice(1), 16), rgb = `${v >> 16},${(v >> 8) & 255},${v & 255}`;
+            const c = neoColor(), v = parseInt(c.slice(1), 16), rgb = `${v >> 16},${(v >> 8) & 255},${v & 255}`;
             const hz = h * 0.58;
             const halo = x.createRadialGradient(w / 2, hz, 4, w / 2, hz, Math.max(w, h) * 0.7);
             halo.addColorStop(0, `rgba(${rgb},0.22)`); halo.addColorStop(1, `rgba(${rgb},0)`);
@@ -6984,7 +6985,7 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 20-12 · 09h30</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 20-12 · 18h05</p>
         </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
@@ -8368,6 +8369,10 @@ html.th-neon body { background: #05050a; }
 /* Couleur néon sombre (éclaircie par neoReadable) : bordures des bulles et des boutons plus nettes */
 html.th-neon.neo-dark { --sb-line: color-mix(in srgb, var(--neo) 80%, transparent); }
 html.th-neon.neo-dark #accueilPage .acc-bento .bt:not(.bt-cb) { border: 1.5px solid var(--sb-line) !important; }
+/* …mais le fond (halos, reflets des tuiles et des boutons) garde la couleur choisie */
+html.th-neon.neo-dark { --neo-glow: color-mix(in srgb, var(--neo-raw) 60%, transparent); }
+html.th-neon.neo-dark #accueilPage .acc-bento .bt:not(.bt-cb)::after { background: linear-gradient(180deg, color-mix(in srgb, var(--neo-raw) 30%, transparent), transparent 45%) !important; }
+html.th-neon.neo-dark .icon-btn.icon-btn.icon-btn, html.th-neon.neo-dark .nav-btn.nav-btn { box-shadow: 0 0 10px var(--neo-glow), inset 0 0 10px color-mix(in srgb, var(--neo-raw) 35%, transparent) !important; }
 html.th-neon .icon-btn.icon-btn.icon-btn, html.th-neon .nav-btn.nav-btn {
     background: rgba(4, 4, 10, 0.6) !important; border: 1.5px solid var(--sb-line) !important; box-shadow: 0 0 10px var(--neo-glow), inset 0 0 10px color-mix(in srgb, var(--neo) 18%, transparent) !important; }
 html.th-neon .icon-btn .ico::before, html.th-neon .nav-btn .ico::before { filter: drop-shadow(0 0 4px var(--neo)); }
@@ -8386,6 +8391,11 @@ html.th-neon #accueilPage .acc-bento .bt:not(.bt-cb) .chip-label, html.th-neon #
 html.th-neon #accueilPage .acc-bento :is(.bt-prev, .bt-solde) .chip-label { white-space: nowrap !important; font-size: clamp(8px, 7.6cqw, 22px) !important; }
 html.th-neon :is(.cat-card, .sum-card, .title-btn, .tx-row, .hist-card, .hm-card, .hs-chip) { border-color: var(--sb-line) !important; box-shadow: 0 0 8px color-mix(in srgb, var(--neo) 30%, transparent) !important; }
 html.th-neon .modal-box, html.th-neon #paramsMenu { border-color: var(--neo) !important; box-shadow: 0 0 24px var(--neo-glow) !important; }
+/* Néon : fenêtre d'une catégorie légèrement translucide (on devine l'appli floutée derrière) */
+html.th-neon #catDetail { background: rgba(0,0,0,0.35) !important; backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important; }
+html.th-neon #cdWin { background: linear-gradient(160deg, rgba(4,4,10,0.72) 20%, color-mix(in srgb, var(--neo-raw, var(--neo)) 32%, rgba(4,4,10,0.6))) !important;
+    border: 1.5px solid var(--sb-line) !important; box-shadow: 0 0 24px var(--neo-glow), 0 20px 50px rgba(0,0,0,0.5) !important; }
+html.th-neon #catDetail #cdBody .cat-card, html.th-neon #catDetail .sum-card { background: rgba(4,4,10,0.45) !important; }
 /* Choix de la couleur néon */
 #neoPick .modal-box { max-width: 340px; }
 .neo-sw { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 14px 0; }
