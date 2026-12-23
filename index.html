@@ -6985,7 +6985,7 @@ neoSync();
         </div>
         <div class="pref-sec">Code PIN</div>
         <div class="pin-pref" id="pinPref"></div>
-        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 23-12 · 18h00</p>
+        <p class="pref-note" style="text-align:center;opacity:.6;margin-top:12px">Version 23-12 · 18h15</p>
         </div>
         <button class="modal-cancel" onclick="closePrefs()">Fermer</button>
     </div>
@@ -8584,12 +8584,23 @@ accStyleApply(accStyleGet());
     document.body.appendChild(box);
     const tEl = box.querySelector('.ls-typed'), rEl = box.querySelector('.ls-rest');
     let cur = null, best = null;
-    function hide() { box.style.display = 'none'; best = null; }
+    function hide() { box.style.display = 'none'; best = null; if (box.parentNode !== document.body) document.body.appendChild(box); }
     function place(inp) {
+        // Posée juste après le champ, en position absolue dans le même conteneur : elle suit le champ même quand
+        // le clavier du téléphone fait défiler l'écran (en position fixe, iPhone la décalait hors du champ).
+        if (box.previousElementSibling !== inp) inp.insertAdjacentElement('afterend', box);
         const r = inp.getBoundingClientRect(), cs = getComputedStyle(inp);
-        Object.assign(box.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
-            paddingLeft: (parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth)) + 'px', paddingRight: '0px',
-            font: cs.font, letterSpacing: cs.letterSpacing, textTransform: cs.textTransform, color: cs.color, lineHeight: r.height + 'px' });
+        // Safari ne donne pas le raccourci « font » : on copie chaque propriété
+        Object.assign(box.style, { position: 'absolute', left: inp.offsetLeft + 'px', top: inp.offsetTop + 'px', width: r.width + 'px', height: r.height + 'px',
+            paddingLeft: (parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth)) + 'px', paddingRight: '0px', margin: '0',
+            fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, fontStyle: cs.fontStyle,
+            letterSpacing: cs.letterSpacing, textTransform: cs.textTransform, color: cs.color, lineHeight: r.height + 'px' });
+        // champ au texte centré (ou à droite) : la suite grise démarre là où finit le texte tapé
+        const al = cs.textAlign, padL = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth);
+        if (al === 'center' || al === 'right' || al === 'end') {
+            const inner = r.width - padL - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth), tw = tEl.offsetWidth;
+            box.style.paddingLeft = (padL + Math.max(0, al === 'center' ? (inner - tw) / 2 : inner - tw)) + 'px';
+        }
         // texte trop long pour le champ : pas de suite affichée
         if (tEl.offsetWidth + rEl.offsetWidth + 40 > r.width - parseFloat(cs.paddingLeft)) { const room = r.width - parseFloat(cs.paddingLeft) - tEl.offsetWidth - 40; if (room < 20) hide(); else rEl.style.maxWidth = room + 'px'; }
     }
